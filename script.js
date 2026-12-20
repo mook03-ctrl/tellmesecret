@@ -136,7 +136,14 @@ const state = {
   fbPromotedLive: false,
   promotedAttached: false,
   promotedSig: "",
-  myPromotes: readLS(LS_KEYS.myPromotes, {})
+  myPromotes: readLS(LS_KEYS.myPromotes, {}),
+
+  // 공유 딥링크 (?secret=<docId>#b1 / ?card=<cardId>#1f)
+  focusSecretId: null,
+  focusSecretScrolled: false,
+  focusSecretMissingChecked: false,
+  focusCardId: null,
+  focusCardScrolled: false
 };
 
 /* ---------------- DOM refs ---------------- */
@@ -151,6 +158,91 @@ function toast(msg) {
   el.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+}
+
+/* =====================================================================
+   공유 & 딥링크
+   ===================================================================== */
+function copyToClipboard(text, okMsg) {
+  const fallback = () => {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-1000px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand("copy");
+      ta.remove();
+      toast(ok ? okMsg : "링크를 복사하지 못했어요: " + text);
+    } catch (e) {
+      toast("링크를 복사하지 못했어요: " + text);
+    }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast(okMsg)).catch(fallback);
+  } else {
+    fallback();
+  }
+}
+
+async function shareUrl(url, text, okMsg) {
+  const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  if (coarse && typeof navigator.share === "function") {
+    try {
+      await navigator.share({ title: "todac.me — 오늘의 찌라시", text, url });
+      return;
+    } catch (err) {
+      if (err && err.name === "AbortError") return; // 사용자가 공유 시트를 닫음
+      /* 공유 시트를 못 쓰면 클립보드 복사로 이어 간다 */
+    }
+  }
+  copyToClipboard(url, okMsg);
+}
+
+function shareSecret(noteId) {
+  const note = state.secrets.find((n) => n.id === noteId);
+  const votes = Math.max(0, Number(note && note.promoteVotes) || 0);
+  const promoted = votes >= PROMOTE_THRESHOLD;
+  const url = promoted
+    ? `${location.origin}/?card=${encodeURIComponent(promoCardId(noteId))}#1f`
+    : `${location.origin}/?secret=${encodeURIComponent(noteId)}#b1`;
+  const text = promoted
+    ? "B1 비밀 메모가 1F 오늘의 찌라시로 승격됐어요!"
+    : "이 비밀 메모, 5표가 모이면 오늘의 찌라시로 승격돼요!";
+  shareUrl(url, text, "🔗 링크가 복사됐어요! 친구에게 표를 모아보세요");
+}
+
+function shareCard(cardId) {
+  const url = `${location.origin}/?card=${encodeURIComponent(cardId)}#1f`;
+  shareUrl(url, "todac.me — 오늘의 찌라시", "🔗 링크가 복사됐어요! 친구에게 공유해 보세요");
+}
+
+// ?secret= 딥링크: B1 피드에서 대상을 최상단으로 올리고 화면에 보여 준다
+function scrollToFocusSecret() {
+  if (!state.focusSecretId || state.focusSecretScrolled || !feedEl) return;
+  const cardEl = feedEl.querySelector(`.secret-card[data-id="${CSS.escape(state.focusSecretId)}"]`);
+  if (!cardEl) return;
+  state.focusSecretScrolled = true;
+  window.setTimeout(() => {
+    try { cardEl.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    catch (e) { cardEl.scrollIntoView(); }
+  }, 260);
+}
+
+// ?card= 딥링크: 1F 카드로 스크롤 (승격 카드는 promoted 그리드에 있다)
+function scrollToFocusCard() {
+  if (!state.focusCardId || state.focusCardScrolled) return;
+  const cardEl = findCardEl(state.focusCardId);
+  if (!cardEl) return;
+  state.focusCardScrolled = true;
+  window.setTimeout(() => {
+    try { cardEl.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    catch (e) { cardEl.scrollIntoView(); }
+  }, 260);
 }
 
 /* =====================================================================
@@ -184,7 +276,7 @@ function applyFloor(floor, { animateSection = true } = {}) {
   }
 
   try {
-    if (floor === "b1") history.replaceState(null, "", "#b1");
+    if (floor === "b1") history.replaceState(null, "", location.pathname + location.search + "#b1");
     else history.replaceState(null, "", location.pathname + location.search);
   } catch (e) { /* file:// 등 */ }
 }
@@ -354,11 +446,14 @@ function renderBriefing() {
       ? `<a href="${escHTML(c.source.url)}" target="_blank" rel="noopener noreferrer">${escHTML(c.source.name || "출처")}</a>${c.source.date ? " · " + escHTML(c.source.date) : ""}`
       : (c.source ? escHTML(c.source.name || "") : "");
     const isRumour = /루머|카더라/.test(c.category || "");
+    const isFocus = !!state.focusCardId && state.focusCardId === c.id;
     return `
-    <article class="brief-card tone-${tone}" data-card="${id}">
+    <article class="brief-card tone-${tone}${isFocus ? " deep-focus" : ""}" data-card="${id}">
       <div class="brief-top">
         <span class="cat-badge">${escHTML(c.category || "이슈")}</span>
         ${isRumour ? '<span class="rumour-flag">카더라 · 확인 중</span>' : ""}
+        ${isFocus ? '<span class="focus-badge">🔗 공유된 찌라시</span>' : ""}
+        <button type="button" class="card-share-btn" data-action="share-card" aria-label="이 찌라시 공유하기">🔗 공유</button>
       </div>
       <h2 class="brief-title">${escHTML(c.title)}</h2>
       <ul class="brief-summary">${summary}</ul>
@@ -370,6 +465,7 @@ function renderBriefing() {
 
   cards.forEach((c) => { updateGauge(c.id); });
   renderAllComments();
+  scrollToFocusCard();
 }
 function getCounts(cardId) {
   const src = state.fbVotesLive ? state.fbVotes : state.localVotes;
@@ -634,12 +730,15 @@ function promotedCardHTML(n) {
   const votes = Math.max(PROMOTE_THRESHOLD, Number(n.promoteVotes) || 0);
   const whenMs = n.promotedAtMs || n.createdAtMs;
   const when = whenMs ? ` · ${escHTML(fmtRelative(whenMs))} 승격` : "";
+  const isFocus = !!state.focusCardId && state.focusCardId === cid;
   return `
-    <article class="brief-card tone-promo promoted-card" data-card="${escHTML(cid)}" data-promoted-id="${escHTML(n.id)}">
+    <article class="brief-card tone-promo promoted-card${isFocus ? " deep-focus" : ""}" data-card="${escHTML(cid)}" data-promoted-id="${escHTML(n.id)}">
       <div class="brief-top">
         <span class="cat-badge promo-badge">[🔥 B1 제보 승격]</span>
         <span class="promo-tag-chip">#${escHTML(tag)}</span>
         <span class="rumour-flag">B1 비밀 제보 · ${votes}표</span>
+        ${isFocus ? '<span class="focus-badge">🔗 공유된 찌라시</span>' : ""}
+        <button type="button" class="card-share-btn" data-action="share-card" aria-label="이 찌라시 공유하기">🔗 공유</button>
       </div>
       <h2 class="brief-title promo-title">${escHTML(n.text)}</h2>
       <div class="brief-source promo-meta">B1 비밀 익명 라운지에서 투표로 승격됨${when}</div>
@@ -665,6 +764,7 @@ function renderPromoted() {
   if (promotedSectionEl) promotedSectionEl.hidden = list.length === 0;
   if (promotedCountEl) promotedCountEl.textContent = String(list.length);
   renderTicker();
+  scrollToFocusCard();
 }
 
 function attachPromotedListener() {
@@ -759,12 +859,22 @@ function attachSecretsListener() {
     updateSecretCounter();
     renderAllComments();
     if (!state.fbPromotedLive) renderPromoted();
+    checkFocusSecret();
   }, (err) => {
     console.warn("[todac] secrets listener failed", err);
     state.fbNotesLive = false;
     renderFeed();
     if (!state.fbPromotedLive) renderPromoted();
   });
+}
+
+// ?secret= 딥링크 대상이 첫 스냅샷에 없으면 알린다
+function checkFocusSecret() {
+  if (!state.focusSecretId || state.focusSecretMissingChecked) return;
+  state.focusSecretMissingChecked = true;
+  if (!state.secrets.some((n) => n.id === state.focusSecretId)) {
+    toast("공유된 비밀 글을 찾지 못했어요. 삭제된 글일 수 있어요");
+  }
 }
 
 function effectiveTag(note) {
@@ -787,10 +897,17 @@ function getMyReacts(noteId) {
 
 function renderFeed() {
   if (!feedEl) return;
+  const focusId = state.focusSecretId;
   const notes = state.secrets
     .filter((n) => !n.adult)
     .filter((n) => state.filter === "all" || effectiveTag(n) === state.filter)
-    .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    .sort((a, b) => {
+      if (focusId) {
+        if (a.id === focusId) return -1;
+        if (b.id === focusId) return 1;
+      }
+      return (b.createdAtMs || 0) - (a.createdAtMs || 0);
+    });
 
   if (notes.length === 0) {
     feedEl.innerHTML = "";
@@ -810,7 +927,8 @@ function renderFeed() {
     const mine = getMyReacts(n.id);
     const isNew = !state.renderedIds.has(n.id);
     const revealed = state.revealed.has(n.id);
-    const cls = `secret-card${n.masked ? " masked" : ""}${revealed ? " revealed" : ""}${isNew ? " new" : ""}`;
+    const isFocus = !!focusId && n.id === focusId;
+    const cls = `secret-card${n.masked ? " masked" : ""}${revealed ? " revealed" : ""}${isNew ? " new" : ""}${isFocus ? " deep-focus" : ""}`;
     const mask = n.masked ? `
       <button type="button" class="mask-overlay" aria-label="마스킹을 벗겨서 비밀 보기">
         <span class="mask-blocks" aria-hidden="true">████████████</span>
@@ -824,6 +942,7 @@ function renderFeed() {
     <article class="${cls}" data-id="${id}" data-tag="${escHTML(tag)}">
       <div class="secret-head">
         <span class="secret-tag">#${escHTML(tag)}</span>
+        ${isFocus ? '<span class="focus-badge">🔗 공유된 비밀</span>' : ""}
         <span class="secret-time">${escHTML(fmtRelative(n.createdAtMs))}</span>
       </div>
       <div class="secret-body">
@@ -841,6 +960,7 @@ function renderFeed() {
 
   state.renderedIds = nextRendered;
   if (feedMoreEl) feedMoreEl.hidden = notes.length <= state.feedLimit;
+  scrollToFocusSecret();
 }
 
 function promoteBarHTML(n) {
@@ -848,21 +968,25 @@ function promoteBarHTML(n) {
   const votes = Math.max(0, Number(n.promoteVotes) || 0);
   const promoted = votes >= PROMOTE_THRESHOLD;
   const myVoted = !!state.myPromotes[n.id];
+  const remain = Math.max(0, PROMOTE_THRESHOLD - votes);
+  const shareLabel = promoted ? "🔗 찌라시 공유" : `🔗 공유 (승격까지 ${remain}표)`;
+  const shareBtn = `<button type="button" class="share-btn" data-action="share" aria-label="이 비밀 글 공유하기">${shareLabel}</button>`;
   if (promoted) {
     return `
       <div class="promote-bar promoted" data-promote="${id}">
         <button type="button" class="promoted-btn" data-action="go-1f">✨ 1F 찌라시 승격됨 · [1F에서 보기 →]</button>
         <div class="promote-gauge done" role="img" aria-label="1F 찌라시 승격 완료 ${votes}표"><div class="promote-fill" style="width:100%"></div></div>
         <span class="promote-note">${votes}표가 모여 1F 오늘의 찌라시에 올라갔어요</span>
+        ${shareBtn}
       </div>`;
   }
   const pct = Math.min(100, Math.round((votes / PROMOTE_THRESHOLD) * 100));
-  const remain = Math.max(0, PROMOTE_THRESHOLD - votes);
   return `
       <div class="promote-bar" data-promote="${id}">
         <button type="button" class="promote-btn${myVoted ? " voted" : ""}" data-action="promote" aria-pressed="${myVoted ? "true" : "false"}"${myVoted ? " disabled" : ""}>📣 찌라시 승격 (${votes}/${PROMOTE_THRESHOLD}표)</button>
         <div class="promote-gauge" role="img" aria-label="찌라시 승격 진행 ${votes}/${PROMOTE_THRESHOLD}표"><div class="promote-fill" style="width:${pct}%"></div></div>
         <span class="promote-note">${myVoted ? `✓ 투표 완료 · ${remain}표 더 모이면 1F 찌라시로 승격!` : `${PROMOTE_THRESHOLD}표가 모이면 1F 오늘의 찌라시로 승격!`}</span>
+        ${shareBtn}
       </div>`;
 }
 
@@ -1103,6 +1227,12 @@ function bindEvents() {
 
   // 1F 카드: 투표 / 댓글 토글 (위임) — 일반 브리핑 그리드 + B1 제보 승격 그리드 공통
   const onBriefingClick = (e) => {
+    const shareBtn = e.target.closest(".card-share-btn");
+    if (shareBtn) {
+      const cardEl = shareBtn.closest(".brief-card");
+      if (cardEl) shareCard(cardEl.dataset.card);
+      return;
+    }
     const toggle = e.target.closest(".comments-toggle");
     if (toggle) {
       const cardEl = toggle.closest(".brief-card");
@@ -1151,6 +1281,12 @@ function bindEvents() {
         rideTo("1f");
         return;
       }
+      const shareBtn = e.target.closest(".share-btn");
+      if (shareBtn) {
+        const cardEl = shareBtn.closest(".secret-card");
+        if (cardEl) shareSecret(cardEl.dataset.id);
+        return;
+      }
       const promoteBtn = e.target.closest(".promote-btn");
       if (promoteBtn) {
         const cardEl = promoteBtn.closest(".secret-card");
@@ -1193,7 +1329,17 @@ function init() {
   bindEvents();
   startBurnTimer();
 
-  const initialFloor = location.hash === "#b1" ? "b1" : "1f";
+  // 공유 딥링크 파싱: ?secret=<docId>#b1, ?card=<cardId>#1f
+  let params = null;
+  try { params = new URLSearchParams(location.search); } catch (e) { params = null; }
+  if (params) {
+    const s = (params.get("secret") || "").trim();
+    const c = (params.get("card") || "").trim();
+    if (s) state.focusSecretId = s;
+    if (c) state.focusCardId = c;
+  }
+
+  const initialFloor = (location.hash === "#b1" || state.focusSecretId) ? "b1" : "1f";
   applyFloor(initialFloor, { animateSection: false });
 
   updateSecretCounter();

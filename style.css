@@ -434,6 +434,45 @@ main { width: 100%; }
 }
 .brief-card:hover { transform: translate(-1px, -1px); box-shadow: 6px 6px 0 #17181e; }
 
+/* 공유 딥링크(?card=)로 도착한 카드 강조 */
+.brief-card.deep-focus {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+  scroll-margin-top: 86px;
+  animation: briefFocusPulse 1.5s ease-in-out 3;
+}
+@keyframes briefFocusPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(225, 29, 46, 0), var(--shadow); }
+  50% { box-shadow: 0 0 0 7px rgba(225, 29, 46, .28), var(--shadow); }
+}
+.card-share-btn {
+  margin-left: auto;
+  appearance: none;
+  min-height: 30px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  border: 1.5px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s ease, transform .1s ease;
+}
+.card-share-btn:active { transform: scale(.95); }
+.focus-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: #ffb347;
+  color: #1b1008;
+  white-space: nowrap;
+}
+.brief-card .focus-badge { background: var(--accent); color: #fff; }
+
 .brief-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .cat-badge {
   display: inline-block;
@@ -904,6 +943,19 @@ main { width: 100%; }
   box-shadow: 0 10px 28px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .06);
 }
 .secret-card.new { animation: cardIn .38s cubic-bezier(.22, .8, .3, 1) both; }
+
+/* 공유 딥링크(?secret=)로 도착한 비밀 카드 강조 */
+.secret-card.deep-focus {
+  border-color: #ffb347;
+  box-shadow: 0 0 0 2px rgba(255, 179, 71, .7), 0 0 30px rgba(255, 179, 71, .38), 0 10px 28px rgba(0, 0, 0, .4);
+  scroll-margin-top: 86px;
+  animation: secretFocusPulse 1.5s ease-in-out 3;
+}
+@keyframes secretFocusPulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(255, 179, 71, .7), 0 0 30px rgba(255, 179, 71, .38), 0 10px 28px rgba(0, 0, 0, .4); }
+  50% { box-shadow: 0 0 0 4px rgba(255, 179, 71, 1), 0 0 44px rgba(255, 179, 71, .62), 0 10px 28px rgba(0, 0, 0, .4); }
+}
+.secret-card.deep-focus .secret-head { flex-wrap: wrap; }
 @keyframes cardIn {
   0% { opacity: 0; transform: translateY(10px); }
   100% { opacity: 1; transform: none; }
@@ -1100,6 +1152,24 @@ main { width: 100%; }
   transition: transform .1s ease, box-shadow .1s ease;
 }
 .promoted-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #a53f16; }
+.share-btn {
+  appearance: none;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(255, 255, 255, .05);
+  color: #dcd3ff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -.1px;
+  line-height: 1.25;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .2s ease, border-color .2s ease, transform .1s ease, box-shadow .2s ease;
+}
+.share-btn:active { transform: scale(.98); }
 
 /* =====================================================================
    푸터 & 크로스 링크
@@ -1173,6 +1243,7 @@ body[data-floor="b1"] .toast { background: #2a1a52; border: 1px solid #b388ff; c
   .secret-actions { gap: 5px; }
   .react-btn { font-size: 11.8px; padding: 6px 2px; }
   .promote-btn, .promoted-btn { font-size: 12px; padding-left: 6px; padding-right: 6px; }
+  .share-btn { font-size: 11.5px; }
   .promo-title { font-size: 16.5px; }
 }
 
