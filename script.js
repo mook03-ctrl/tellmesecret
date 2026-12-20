@@ -140,10 +140,14 @@ const state = {
 
   // 공유 딥링크 (?secret=<docId>#b1 / ?card=<cardId>#1f)
   focusSecretId: null,
+  focusSecretLabel: "🔗 공유된 비밀",
   focusSecretScrolled: false,
   focusSecretMissingChecked: false,
   focusCardId: null,
-  focusCardScrolled: false
+  focusCardScrolled: false,
+
+  // B1 피드: 7일 지난 비밀은 "지난 비밀 보기" 접기
+  showOldSecrets: false
 };
 
 /* ---------------- DOM refs ---------------- */
@@ -189,36 +193,59 @@ function copyToClipboard(text, okMsg) {
   }
 }
 
-async function shareUrl(url, text, okMsg) {
+const SECRET_SHARE_TITLE = "B1에 누가 비밀 하나 올렸다 — 5표면 1면 찌라시";
+const SECRET_SHARE_TEXT = "🤫 익명으로 남긴 비밀인데 5표 모이면 1면 찌라시 된대";
+const SECRET_PROMOTED_TEXT = "B1 비밀 메모가 1F 오늘의 찌라시로 승격됐어요!";
+
+async function shareUrl(url, text, okMsg, title) {
   const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
   if (coarse && typeof navigator.share === "function") {
     try {
-      await navigator.share({ title: "todac.me — 오늘의 찌라시", text, url });
+      await navigator.share({ title: title || "todac.me — 오늘의 찌라시", text, url });
       return;
     } catch (err) {
       if (err && err.name === "AbortError") return; // 사용자가 공유 시트를 닫음
       /* 공유 시트를 못 쓰면 클립보드 복사로 이어 간다 */
     }
   }
-  copyToClipboard(url, okMsg);
+  // 데스크톱·복사 폴백: 링크만이 아니라 문구와 링크를 함께 복사한다
+  copyToClipboard(text ? `${text} ${url}` : url, okMsg);
+}
+
+// 비밀 공유 주소: 미승격 글은 B1 전용 미리보기 카드를 쓰는 b1.html로 보낸다
+function secretShareUrl(note) {
+  if ((Number(note && note.promoteVotes) || 0) >= PROMOTE_THRESHOLD) {
+    return `${location.origin}/?card=${encodeURIComponent(promoCardId(note.id))}#1f`;
+  }
+  return `${location.origin}/b1.html?secret=${encodeURIComponent(note.id)}#b1`;
 }
 
 function shareSecret(noteId) {
   const note = state.secrets.find((n) => n.id === noteId);
-  const votes = Math.max(0, Number(note && note.promoteVotes) || 0);
-  const promoted = votes >= PROMOTE_THRESHOLD;
-  const url = promoted
-    ? `${location.origin}/?card=${encodeURIComponent(promoCardId(noteId))}#1f`
-    : `${location.origin}/?secret=${encodeURIComponent(noteId)}#b1`;
-  const text = promoted
-    ? "B1 비밀 메모가 1F 오늘의 찌라시로 승격됐어요!"
-    : "이 비밀 메모, 5표가 모이면 오늘의 찌라시로 승격돼요!";
-  shareUrl(url, text, "🔗 링크가 복사됐어요! 친구에게 표를 모아보세요");
+  if (!note) return;
+  const promoted = (Number(note.promoteVotes) || 0) >= PROMOTE_THRESHOLD;
+  const url = secretShareUrl(note);
+  if (promoted) {
+    shareUrl(url, SECRET_PROMOTED_TEXT, "🔗 문구와 링크가 복사됐어요! 친구에게 공유해 보세요", "오늘의 찌라시 승격 카드 | todac.me");
+    return;
+  }
+  shareUrl(url, SECRET_SHARE_TEXT, "🔗 문구와 링크가 복사됐어요! 친구에게 표를 모아보세요", SECRET_SHARE_TITLE);
+}
+
+// X 공유 intent (데스크톱·모바일 공통)
+function shareSecretToX(noteId) {
+  const note = state.secrets.find((n) => n.id === noteId);
+  if (!note) return;
+  const promoted = (Number(note.promoteVotes) || 0) >= PROMOTE_THRESHOLD;
+  const text = promoted ? SECRET_PROMOTED_TEXT : SECRET_SHARE_TEXT;
+  const url = secretShareUrl(note);
+  const intent = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
+  window.open(intent, "_blank", "noopener,noreferrer");
 }
 
 function shareCard(cardId) {
   const url = `${location.origin}/?card=${encodeURIComponent(cardId)}#1f`;
-  shareUrl(url, "todac.me — 오늘의 찌라시", "🔗 링크가 복사됐어요! 친구에게 공유해 보세요");
+  shareUrl(url, "todac.me — 오늘의 찌라시", "🔗 문구와 링크가 복사됐어요! 친구에게 공유해 보세요");
 }
 
 // ?secret= 딥링크: B1 피드에서 대상을 최상단으로 올리고 화면에 보여 준다
@@ -857,6 +884,8 @@ function attachSecretsListener() {
       renderFeed();
     }
     updateSecretCounter();
+    updateTodayStats();
+    renderHookPreview();
     renderAllComments();
     if (!state.fbPromotedLive) renderPromoted();
     checkFocusSecret();
@@ -864,8 +893,52 @@ function attachSecretsListener() {
     console.warn("[todac] secrets listener failed", err);
     state.fbNotesLive = false;
     renderFeed();
+    updateTodayStats();
+    renderHookPreview();
     if (!state.fbPromotedLive) renderPromoted();
   });
+}
+
+/* ---------------- 1F — B1 훅 배너 미리보기 ---------------- */
+function latestSecretForHook() {
+  const list = state.secrets.filter((n) => !n.adult && n.text);
+  if (list.length === 0) return null;
+  return list.reduce((a, b) => ((b.createdAtMs || 0) > (a.createdAtMs || 0) ? b : a), list[0]);
+}
+
+function renderHookPreview() {
+  const btn = $("#b1-hook-preview");
+  if (!btn) return;
+  const note = latestSecretForHook();
+  if (!note) {
+    btn.hidden = true;
+    delete btn.dataset.id;
+    return;
+  }
+  btn.hidden = false;
+  btn.dataset.id = note.id;
+  const blocks = btn.querySelector(".b1-hook-blocks");
+  if (blocks) {
+    const len = Math.max(6, Math.min(12, Math.round(String(note.text).replace(/\s/g, "").length / 2) || 6));
+    blocks.textContent = "█".repeat(len);
+  }
+}
+
+// 훅 배너의 마스킹 미리보기 → B1의 해당 카드로 내려간다
+function openHookSecret(noteId) {
+  const note = noteId ? state.secrets.find((n) => n.id === noteId) : null;
+  if (!note) { rideTo("b1"); return; }
+  state.focusSecretId = note.id;
+  state.focusSecretLabel = "👆 1F에서 내려온 비밀";
+  state.focusSecretScrolled = false;
+  state.focusSecretMissingChecked = true;
+  if (state.floor === "b1") {
+    renderFeed();
+    return;
+  }
+  rideTo("b1");
+  // 엘리베이터 문이 닫히고 B1이 열린 뒤(약 0.47s) 카드를 그려 스크롤한다
+  window.setTimeout(() => { renderFeed(); }, 600);
 }
 
 // ?secret= 딥링크 대상이 첫 스냅샷에 없으면 알린다
@@ -895,6 +968,46 @@ function getMyReacts(noteId) {
   return state.myReacts[noteId] || {};
 }
 
+const RECENT_WINDOW_MS = 7 * 24 * 3600 * 1000;
+
+function secretCardHTML(n, focusId) {
+  const id = escHTML(n.id);
+  const tag = effectiveTag(n);
+  const mine = getMyReacts(n.id);
+  const isNew = !state.renderedIds.has(n.id);
+  const revealed = state.revealed.has(n.id);
+  const isFocus = !!focusId && n.id === focusId;
+  const focusBadge = isFocus ? `<span class="focus-badge">${escHTML(state.focusSecretLabel || "🔗 공유된 비밀")}</span>` : "";
+  const cls = `secret-card${n.masked ? " masked" : ""}${revealed ? " revealed" : ""}${isNew ? " new" : ""}${isFocus ? " deep-focus" : ""}`;
+  const mask = n.masked ? `
+      <button type="button" class="mask-overlay" aria-label="마스킹을 벗겨서 비밀 보기">
+        <span class="mask-blocks" aria-hidden="true">████████████</span>
+        <span class="mask-hint">🤫 터치하면 스르르 벗겨져요</span>
+      </button>` : "";
+  const reactBtn = (key, icon, label) => `
+      <button type="button" class="react-btn${mine[key] ? " active" : ""}" data-key="${key}" aria-pressed="${mine[key] ? "true" : "false"}">
+        ${icon} ${label} <b class="r-count">${n.reactions[key] || 0}</b>
+      </button>`;
+  return `
+    <article class="${cls}" data-id="${id}" data-tag="${escHTML(tag)}">
+      <div class="secret-head">
+        <span class="secret-tag">#${escHTML(tag)}</span>
+        ${focusBadge}
+        <span class="secret-time">${escHTML(fmtRelative(n.createdAtMs))}</span>
+      </div>
+      <div class="secret-body">
+        <p class="secret-text">${escHTML(n.text)}</p>
+        ${mask}
+      </div>
+      <div class="secret-actions">
+        ${reactBtn("todac", "🫂", "토닥")}
+        ${reactBtn("agree", "🔥", "인정")}
+        ${reactBtn("secret", "🤫", "비밀")}
+      </div>
+      ${promoteBarHTML(n)}
+    </article>`;
+}
+
 function renderFeed() {
   if (!feedEl) return;
   const focusId = state.focusSecretId;
@@ -918,48 +1031,38 @@ function renderFeed() {
   }
   if (feedEmptyEl) feedEmptyEl.hidden = true;
 
-  const visible = notes.slice(0, state.feedLimit);
-  const nextRendered = new Set(visible.map((n) => n.id));
+  // 최근 7일 글만 먼저 보여 주고, 지난 글은 "지난 비밀 보기" 접기로 내린다
+  const now = Date.now();
+  const isRecent = (n) => (now - (n.createdAtMs || 0)) <= RECENT_WINDOW_MS;
+  const recent = notes.filter(isRecent);
+  const older = notes.filter((n) => !isRecent(n));
+  if (focusId && older.some((n) => n.id === focusId)) state.showOldSecrets = true;
 
-  feedEl.innerHTML = visible.map((n) => {
-    const id = escHTML(n.id);
-    const tag = effectiveTag(n);
-    const mine = getMyReacts(n.id);
-    const isNew = !state.renderedIds.has(n.id);
-    const revealed = state.revealed.has(n.id);
-    const isFocus = !!focusId && n.id === focusId;
-    const cls = `secret-card${n.masked ? " masked" : ""}${revealed ? " revealed" : ""}${isNew ? " new" : ""}${isFocus ? " deep-focus" : ""}`;
-    const mask = n.masked ? `
-      <button type="button" class="mask-overlay" aria-label="마스킹을 벗겨서 비밀 보기">
-        <span class="mask-blocks" aria-hidden="true">████████████</span>
-        <span class="mask-hint">🤫 터치하면 스르르 벗겨져요</span>
-      </button>` : "";
-    const reactBtn = (key, icon, label) => `
-      <button type="button" class="react-btn${mine[key] ? " active" : ""}" data-key="${key}" aria-pressed="${mine[key] ? "true" : "false"}">
-        ${icon} ${label} <b class="r-count">${n.reactions[key] || 0}</b>
-      </button>`;
-    return `
-    <article class="${cls}" data-id="${id}" data-tag="${escHTML(tag)}">
-      <div class="secret-head">
-        <span class="secret-tag">#${escHTML(tag)}</span>
-        ${isFocus ? '<span class="focus-badge">🔗 공유된 비밀</span>' : ""}
-        <span class="secret-time">${escHTML(fmtRelative(n.createdAtMs))}</span>
-      </div>
-      <div class="secret-body">
-        <p class="secret-text">${escHTML(n.text)}</p>
-        ${mask}
-      </div>
-      <div class="secret-actions">
-        ${reactBtn("todac", "🫂", "토닥")}
-        ${reactBtn("agree", "🔥", "인정")}
-        ${reactBtn("secret", "🤫", "비밀")}
-      </div>
-      ${promoteBarHTML(n)}
-    </article>`;
-  }).join("");
+  const visibleRecent = recent.slice(0, state.feedLimit);
+  const visibleOld = state.showOldSecrets ? older.slice(0, state.feedLimit) : [];
+  const visibleIds = visibleRecent.concat(visibleOld).map((n) => n.id);
 
-  state.renderedIds = nextRendered;
-  if (feedMoreEl) feedMoreEl.hidden = notes.length <= state.feedLimit;
+  let html = "";
+  if (recent.length === 0) {
+    html += `<div class="feed-recent-empty">아직 최근에 남겨진 비밀이 없어요.<br>첫 번째 비밀을 남겨보세요.</div>`;
+  } else {
+    html += visibleRecent.map((n) => secretCardHTML(n, focusId)).join("");
+  }
+  if (older.length > 0) {
+    html += `
+      <div class="old-secrets-head">
+        <button type="button" class="old-secrets-toggle" id="old-secrets-toggle" aria-expanded="${state.showOldSecrets ? "true" : "false"}">
+          ${state.showOldSecrets ? "지난 비밀 접기 ▴" : `지난 비밀 보기 <b>${older.length}</b>개 ▾`}
+          <small>${state.showOldSecrets ? "지난 비밀을 다시 숨깁니다" : "7일 전에 남겨진 비밀은 여기에 보관돼 있어요"}</small>
+        </button>
+      </div>`;
+    if (state.showOldSecrets) html += visibleOld.map((n) => secretCardHTML(n, focusId)).join("");
+  }
+
+  feedEl.innerHTML = html;
+  state.renderedIds = new Set(visibleIds);
+  const hasMore = recent.length > state.feedLimit || (state.showOldSecrets && older.length > state.feedLimit);
+  if (feedMoreEl) feedMoreEl.hidden = !hasMore;
   scrollToFocusSecret();
 }
 
@@ -970,14 +1073,18 @@ function promoteBarHTML(n) {
   const myVoted = !!state.myPromotes[n.id];
   const remain = Math.max(0, PROMOTE_THRESHOLD - votes);
   const shareLabel = promoted ? "🔗 찌라시 공유" : `🔗 공유 (승격까지 ${remain}표)`;
-  const shareBtn = `<button type="button" class="share-btn" data-action="share" aria-label="이 비밀 글 공유하기">${shareLabel}</button>`;
+  const shareRow = `
+        <div class="share-row">
+          <button type="button" class="share-btn" data-action="share" aria-label="이 비밀 글 공유하기">${shareLabel}</button>
+          <button type="button" class="share-btn share-x-btn" data-action="share-x" aria-label="X로 이 비밀 글 공유하기">X 공유</button>
+        </div>`;
   if (promoted) {
     return `
       <div class="promote-bar promoted" data-promote="${id}">
         <button type="button" class="promoted-btn" data-action="go-1f">✨ 1F 찌라시 승격됨 · [1F에서 보기 →]</button>
         <div class="promote-gauge done" role="img" aria-label="1F 찌라시 승격 완료 ${votes}표"><div class="promote-fill" style="width:100%"></div></div>
         <span class="promote-note">${votes}표가 모여 1F 오늘의 찌라시에 올라갔어요</span>
-        ${shareBtn}
+        ${shareRow}
       </div>`;
   }
   const pct = Math.min(100, Math.round((votes / PROMOTE_THRESHOLD) * 100));
@@ -986,7 +1093,7 @@ function promoteBarHTML(n) {
         <button type="button" class="promote-btn${myVoted ? " voted" : ""}" data-action="promote" aria-pressed="${myVoted ? "true" : "false"}"${myVoted ? " disabled" : ""}>📣 찌라시 승격 (${votes}/${PROMOTE_THRESHOLD}표)</button>
         <div class="promote-gauge" role="img" aria-label="찌라시 승격 진행 ${votes}/${PROMOTE_THRESHOLD}표"><div class="promote-fill" style="width:${pct}%"></div></div>
         <span class="promote-note">${myVoted ? `✓ 투표 완료 · ${remain}표 더 모이면 1F 찌라시로 승격!` : `${PROMOTE_THRESHOLD}표가 모이면 1F 오늘의 찌라시로 승격!`}</span>
-        ${shareBtn}
+        ${shareRow}
       </div>`;
 }
 
@@ -1107,6 +1214,8 @@ function bindSecretForm() {
   const submitBtn = $("#submit-btn");
   if (!form || !input || !submitBtn) return;
 
+  startPlaceholderRotation(input);
+
   input.addEventListener("input", () => {
     const lines = input.value.split("\n");
     if (lines.length > 5) input.value = lines.slice(0, 5).join("\n");
@@ -1191,25 +1300,43 @@ function setFilter(filter) {
   renderFeed();
 }
 
-/* ---------------- B1 자정 소각 타이머 ---------------- */
-function startBurnTimer() {
-  const el = $("#burn-countdown");
-  const wrap = $("#burn-timer");
-  if (!el) return;
-  const tick = () => {
-    const now = new Date(Date.now() + 9 * 3600 * 1000);
-    const h = now.getUTCHours();
-    const m = now.getUTCMinutes();
-    const s = now.getUTCSeconds();
-    const rem = 86400 - (h * 3600 + m * 60 + s);
-    const hh = pad2(Math.floor(rem / 3600));
-    const mm = pad2(Math.floor((rem % 3600) / 60));
-    const ss = pad2(rem % 60);
-    el.textContent = `${hh}:${mm}:${ss}`;
-    if (wrap) wrap.classList.toggle("urgent", rem <= 3600);
-  };
-  tick();
-  window.setInterval(tick, 1000);
+/* ---------------- B1 오늘 밤의 비밀 현황 ---------------- */
+// 실제로는 자동 삭제가 없으므로 가짜 자정 카운트다운을 없애고, 최근 24시간에 남겨진 실제 개수만 보여 준다.
+const TODAY_WINDOW_MS = 24 * 3600 * 1000;
+
+function updateTodayStats() {
+  const countEl = $("#today-count");
+  const noteEl = $("#today-note");
+  if (!countEl && !noteEl) return;
+  const now = Date.now();
+  const n = state.secrets.filter((s) => !s.adult && s.text && (now - (s.createdAtMs || 0)) <= TODAY_WINDOW_MS).length;
+  if (countEl) countEl.textContent = String(n);
+  if (noteEl) {
+    noteEl.textContent = n > 0
+      ? "최근 24시간 동안 남겨진 비밀"
+      : "최근 24시간 동안 남겨진 비밀 · 아직 없어요. 첫 번째 비밀이 되어 보세요";
+  }
+}
+
+/* ---------------- B1 작성 폼 placeholder 로테이션 ---------------- */
+const SECRET_PLACEHOLDERS = [
+  "회사에서 오늘 참은 그 말, 여기선 해도 됩니다",
+  "아무에게도 말 못 한 비밀 한 줄",
+  "기사엔 안 나왔지만 업계에선 도는 소문",
+  "그 사람에게 끝내 못 한 말"
+];
+
+function startPlaceholderRotation(input) {
+  if (!input) return;
+  let idx = 0;
+  window.setInterval(() => {
+    if (document.activeElement === input) return;
+    if (input.value.trim()) return;
+    const b1 = $("#floor-b1");
+    if (b1 && b1.hidden) return;
+    idx = (idx + 1) % SECRET_PLACEHOLDERS.length;
+    input.placeholder = SECRET_PLACEHOLDERS[idx];
+  }, 3500);
 }
 
 /* =====================================================================
@@ -1263,6 +1390,12 @@ function bindEvents() {
     el.addEventListener("submit", onBriefingSubmit);
   });
 
+  // 1F 훅 배너: B1 내려가기 / 최신 비밀 마스킹 미리보기
+  const hookCta = $("#b1-hook-cta");
+  if (hookCta) hookCta.addEventListener("click", () => rideTo("b1"));
+  const hookPreview = $("#b1-hook-preview");
+  if (hookPreview) hookPreview.addEventListener("click", () => openHookSecret(hookPreview.dataset.id));
+
   // B1 피드: 마스킹 벗기기 / 리액션 / 찌라시 승격 투표 (위임)
   if (feedEl) {
     feedEl.addEventListener("click", (e) => {
@@ -1276,9 +1409,21 @@ function bindEvents() {
         }
         return;
       }
+      const oldToggle = e.target.closest("#old-secrets-toggle");
+      if (oldToggle) {
+        state.showOldSecrets = !state.showOldSecrets;
+        renderFeed();
+        return;
+      }
       const goBtn = e.target.closest(".promoted-btn");
       if (goBtn) {
         rideTo("1f");
+        return;
+      }
+      const shareXBtn = e.target.closest(".share-x-btn");
+      if (shareXBtn) {
+        const cardEl = shareXBtn.closest(".secret-card");
+        if (cardEl) shareSecretToX(cardEl.dataset.id);
         return;
       }
       const shareBtn = e.target.closest(".share-btn");
@@ -1327,7 +1472,8 @@ function init() {
   feedMoreEl = $("#feed-more");
 
   bindEvents();
-  startBurnTimer();
+  updateTodayStats();
+  window.setInterval(updateTodayStats, 60000);
 
   // 공유 딥링크 파싱: ?secret=<docId>#b1, ?card=<cardId>#1f
   let params = null;
@@ -1335,15 +1481,19 @@ function init() {
   if (params) {
     const s = (params.get("secret") || "").trim();
     const c = (params.get("card") || "").trim();
-    if (s) state.focusSecretId = s;
+    if (s) { state.focusSecretId = s; state.focusSecretLabel = "🔗 공유된 비밀"; }
     if (c) state.focusCardId = c;
   }
 
-  const initialFloor = (location.hash === "#b1" || state.focusSecretId) ? "b1" : "1f";
+  // b1.html은 B1 전용 진입 URL
+  const b1Entry = document.body.dataset.entry === "b1";
+  const initialFloor = (location.hash === "#b1" || state.focusSecretId || b1Entry) ? "b1" : "1f";
   applyFloor(initialFloor, { animateSection: false });
 
   updateSecretCounter();
+  updateTodayStats();
   renderFeed();
+  renderHookPreview();
 
   attachPromotedListener();
   loadBriefing().finally(() => attachVotesListener());

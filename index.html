@@ -27,7 +27,7 @@
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="오늘의 찌라시 로비 · B1 비밀 익명 라운지 | todac.me">
-  <meta name="twitter:description" content="매일 갱신되는 이슈를 진짜일 듯/카더라로 판정하는 1F 로비, 자정에 사라지는 비밀 메모와 찌라시 승격 투표가 있는 B1 라운지.">
+  <meta name="twitter:description" content="매일 갱신되는 이슈를 진짜일 듯/카더라로 판정하는 1F 로비, 익명 비밀 메모에 5표가 모이면 1F 찌라시로 승격되는 B1 라운지.">
   <meta name="twitter:image" content="https://todac.me/og-todac.png">
   <meta name="twitter:image:alt" content="todac.me — 1F 오늘의 찌라시 로비 · B1 비밀 익명 라운지">
 
@@ -52,7 +52,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@300;400;500;700;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2.03">
+  <link rel="stylesheet" href="style.css?v=2.04">
 
   <!-- Google AdSense -->
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7863183620197765" crossorigin="anonymous"></script>
@@ -81,7 +81,7 @@
       </button>
       <button type="button" class="floor-btn" id="btn-b1" role="tab" aria-selected="false" aria-controls="floor-b1" data-floor="b1">
         <span class="fb-top">B1 비밀방</span>
-        <span class="fb-sub">익명 라운지</span>
+        <span class="fb-sub">5표면 1면 찌라시</span>
       </button>
     </nav>
   </header>
@@ -99,6 +99,21 @@
         <h1 class="news-title">오늘의 찌라시</h1>
         <p class="news-subtitle">1F 로비 · 매일 아침 새로 갱신되는 오늘의 이슈 브리핑</p>
       </div>
+
+      <!-- B1 비밀방 훅 배너 (1F 첫 화면 미끼) -->
+      <section class="b1-hook" id="b1-hook" aria-label="B1 비밀방 — 5표면 1면 찌라시">
+        <div class="b1-hook-head">
+          <span class="b1-hook-kicker">🤫 B1 비밀방</span>
+          <h2 class="b1-hook-title">여기 못 쓰는 이야기, <em>B1</em>에선 됩니다</h2>
+          <p class="b1-hook-desc">익명 한 줄이 <b>5표</b>를 받으면 오늘의 찌라시 <b>1면</b>에 박힘. 로그인 없음, 이름 없음.</p>
+        </div>
+        <button type="button" class="b1-hook-preview" id="b1-hook-preview" hidden>
+          <span class="b1-hook-preview-tag">B1 최신 비밀</span>
+          <span class="b1-hook-blocks" aria-hidden="true">████████████</span>
+          <span class="b1-hook-preview-hint">터치해서 보기 →</span>
+        </button>
+        <button type="button" class="b1-hook-cta" id="b1-hook-cta">B1 비밀방 내려가기 ▼</button>
+      </section>
 
       <!-- 속보 전광판 -->
       <div class="ticker" aria-label="속보 전광판">
@@ -133,18 +148,20 @@
       <div class="lounge-head">
         <span class="lounge-floor">B1</span>
         <h1 class="lounge-title">비밀 익명 라운지</h1>
-        <p class="lounge-sub">불 끄고, 이름 없이, 오늘 밤만 남는 이야기</p>
+        <p class="lounge-sub">불 끄고, 이름 없이, 남기는 이야기 · 5표가 모이면 1면 찌라시</p>
       </div>
 
-      <!-- 자정 소각 타이머 -->
+      <!-- 오늘 밤의 비밀 현황 (자동 삭제 없음 — 실제 개수만 보여 준다) -->
       <div class="burn-timer" id="burn-timer">
-        <span class="burn-label">🔥 오늘 밤 자정까지 남는 비밀 메모</span>
-        <span class="burn-count" id="burn-countdown">00:00:00</span>
+        <span class="burn-label">🌙 오늘 밤의 비밀</span>
+        <span class="burn-count" id="today-count">0</span>
+        <span class="burn-note" id="today-note">최근 24시간 동안 남겨진 비밀</span>
       </div>
 
       <!-- 비밀 메모 작성 폼 -->
       <form class="secret-form" id="secret-form" autocomplete="off">
         <div class="form-title">오늘의 비밀 남기기 <span class="form-count"><b id="secret-counter">0</b>개 쌓임</span></div>
+        <p class="form-privacy">🔒 익명 · 로그인 없음 · 아무도 모릅니다</p>
 
         <div class="tag-options" id="tag-options" role="radiogroup" aria-label="태그 선택">
           <label class="tag-chip"><input type="radio" name="btag" value="회사뒷담"><span>#회사뒷담</span></label>
@@ -153,7 +170,7 @@
           <label class="tag-chip"><input type="radio" name="btag" value="아무말" checked><span>#아무말</span></label>
         </div>
 
-        <textarea id="secret-input" class="secret-input" maxlength="300" rows="3" placeholder="아무도 모르는 비밀을 한 줄 혹은 짧게 적어보세요… (최대 300자)"></textarea>
+        <textarea id="secret-input" class="secret-input" maxlength="300" rows="3" placeholder="회사에서 오늘 참은 그 말, 여기선 해도 됩니다"></textarea>
 
         <label class="mask-toggle" for="mask-toggle">
           <input type="checkbox" id="mask-toggle">
@@ -202,6 +219,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="script.js?v=2.3"></script>
+  <script type="module" src="script.js?v=2.4"></script>
 </body>
 </html>
