@@ -2,7 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebas
 import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-analytics.js";
 import {
   getFirestore, collection, addDoc, onSnapshot, serverTimestamp, query,
-  orderBy, limit, doc, increment, setDoc, updateDoc
+  orderBy, limit, doc, increment, setDoc, updateDoc, where
 } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-firestore.js";
 
 /* =====================================================================
@@ -35,6 +35,8 @@ try {
 //  - 1F 한 줄 평: kind:'todac_comment'
 // 목록 쿼리가 createdAt 기준이라 투표 문서는 섞이지 않고, 한 줄 평은 kind로 걸러낸다.
 const VOTE_DOC_PREFIX = "todac_votes_";
+const PROMOTE_THRESHOLD = 5;          // B1 비밀 글이 1F 찌라시로 승격되는 데 필요한 승격 투표 수
+const PROMO_CARD_PREFIX = "promo_";   // 1F 승격 카드의 신빙성·한 줄 평 cardId 접두어
 const TAG_LIST = ["회사뒷담", "업계카더라", "연애비밀", "아무말"];
 const CAT_OF_TAG = { "회사뒷담": "Company", "업계카더라": "Society", "연애비밀": "Personal", "아무말": "Personal" };
 const FEED_PAGE = 24;
@@ -47,7 +49,8 @@ const LS_KEYS = {
   myReacts: "todac_my_reacts_v1",
   localReacts: "todac_local_reacts_v1",
   lastComment: "todac_last_comment_v1",
-  lastSecret: "todac_last_secret_v1"
+  lastSecret: "todac_last_secret_v1",
+  myPromotes: "todac_my_promotes_v1"
 };
 
 function readLS(key, fallback) {
@@ -126,11 +129,19 @@ const state = {
   revealed: new Set(),
   openComments: new Set(),
   filter: "all",
-  feedLimit: FEED_PAGE
+  feedLimit: FEED_PAGE,
+
+  // 1F 승격 찌라시 (secrets.promoteVotes >= PROMOTE_THRESHOLD)
+  promoted: [],
+  fbPromotedLive: false,
+  promotedAttached: false,
+  promotedSig: "",
+  myPromotes: readLS(LS_KEYS.myPromotes, {})
 };
 
 /* ---------------- DOM refs ---------------- */
-let gridEl, tickerTrackEl, feedEl, feedEmptyEl, feedMoreEl;
+let gridEl, promotedSectionEl, promotedGridEl, promotedCountEl;
+let tickerTrackEl, feedEl, feedEmptyEl, feedMoreEl;
 let toastTimer = null;
 
 function toast(msg) {
@@ -266,9 +277,21 @@ function applyBriefing() {
   renderAllComments();
 }
 
+function tickerItems() {
+  const promoItems = getPromotedNotes().slice(0, 3).map((n) => {
+    const line = String(n.text).replace(/\s+/g, " ").trim();
+    const cut = line.length > 46 ? line.slice(0, 46) + "…" : line;
+    return `[제보 승격] ${cut}`;
+  });
+  const base = (state.briefing && Array.isArray(state.briefing.ticker))
+    ? state.briefing.ticker.filter(Boolean)
+    : [];
+  return promoItems.concat(base);
+}
+
 function renderTicker() {
-  if (!tickerTrackEl || !state.briefing) return;
-  const items = Array.isArray(state.briefing.ticker) ? state.briefing.ticker.filter(Boolean) : [];
+  if (!tickerTrackEl) return;
+  const items = tickerItems();
   if (items.length === 0) {
     tickerTrackEl.innerHTML = '<span class="ticker-item">오늘의 찌라시가 곧 올라옵니다</span>';
     return;
@@ -281,29 +304,9 @@ function renderTicker() {
   tickerTrackEl.style.animationDuration = dur + "s";
 }
 
-function renderBriefing() {
-  if (!gridEl || !state.briefing) return;
-  const cards = state.briefing.cards;
-  gridEl.innerHTML = cards.map((c) => {
-    const id = escHTML(c.id);
-    const tone = escHTML(c.tone || "tech");
-    const summary = (c.summary || []).map((line) => `<li>${escHTML(line)}</li>`).join("");
-    const tags = (c.tags || []).map((t) => `<span>#${escHTML(String(t).replace(/^#/, ""))}</span>`).join("");
-    const src = c.source && c.source.url
-      ? `<a href="${escHTML(c.source.url)}" target="_blank" rel="noopener noreferrer">${escHTML(c.source.name || "출처")}</a>${c.source.date ? " · " + escHTML(c.source.date) : ""}`
-      : (c.source ? escHTML(c.source.name || "") : "");
-    const isRumour = /루머|카더라/.test(c.category || "");
-    return `
-    <article class="brief-card tone-${tone}" data-card="${id}">
-      <div class="brief-top">
-        <span class="cat-badge">${escHTML(c.category || "이슈")}</span>
-        ${isRumour ? '<span class="rumour-flag">카더라 · 확인 중</span>' : ""}
-      </div>
-      <h2 class="brief-title">${escHTML(c.title)}</h2>
-      <ul class="brief-summary">${summary}</ul>
-      <div class="brief-tags">${tags}</div>
-      <div class="brief-source">출처 ${src}</div>
-
+// 일반 찌라시 카드와 B1 제보 승격 카드가 함께 쓰는 신빙성 O/X 게이지 + 익명 한 줄 평 블록
+function credAndCommentsHTML() {
+  return `
       <div class="credibility">
         <div class="cred-head">
           <span class="cred-head-title">📊 신빙성 게이지</span>
@@ -336,14 +339,38 @@ function renderBriefing() {
           </form>
           <ul class="comment-list"></ul>
         </div>
+      </div>`;
+}
+
+function renderBriefing() {
+  if (!gridEl || !state.briefing) return;
+  const cards = state.briefing.cards;
+  gridEl.innerHTML = cards.map((c) => {
+    const id = escHTML(c.id);
+    const tone = escHTML(c.tone || "tech");
+    const summary = (c.summary || []).map((line) => `<li>${escHTML(line)}</li>`).join("");
+    const tags = (c.tags || []).map((t) => `<span>#${escHTML(String(t).replace(/^#/, ""))}</span>`).join("");
+    const src = c.source && c.source.url
+      ? `<a href="${escHTML(c.source.url)}" target="_blank" rel="noopener noreferrer">${escHTML(c.source.name || "출처")}</a>${c.source.date ? " · " + escHTML(c.source.date) : ""}`
+      : (c.source ? escHTML(c.source.name || "") : "");
+    const isRumour = /루머|카더라/.test(c.category || "");
+    return `
+    <article class="brief-card tone-${tone}" data-card="${id}">
+      <div class="brief-top">
+        <span class="cat-badge">${escHTML(c.category || "이슈")}</span>
+        ${isRumour ? '<span class="rumour-flag">카더라 · 확인 중</span>' : ""}
       </div>
+      <h2 class="brief-title">${escHTML(c.title)}</h2>
+      <ul class="brief-summary">${summary}</ul>
+      <div class="brief-tags">${tags}</div>
+      <div class="brief-source">출처 ${src}</div>
+      ${credAndCommentsHTML()}
     </article>`;
   }).join("");
 
   cards.forEach((c) => { updateGauge(c.id); });
   renderAllComments();
 }
-
 function getCounts(cardId) {
   const src = state.fbVotesLive ? state.fbVotes : state.localVotes;
   const c = src[cardId] || {};
@@ -356,9 +383,13 @@ function adjustLocalCountMap(cardId, choice, delta) {
   map[cardId][choice] = Math.max(0, (Number(map[cardId][choice]) || 0) + delta);
 }
 
+function findCardEl(cardId) {
+  const sel = `.brief-card[data-card="${CSS.escape(cardId)}"]`;
+  return (gridEl && gridEl.querySelector(sel)) || (promotedGridEl && promotedGridEl.querySelector(sel)) || null;
+}
+
 function updateGauge(cardId) {
-  if (!gridEl) return;
-  const el = gridEl.querySelector(`.brief-card[data-card="${CSS.escape(cardId)}"]`);
+  const el = findCardEl(cardId);
   if (!el) return;
   const { o, x } = getCounts(cardId);
   const total = o + x;
@@ -396,8 +427,9 @@ function updateGauge(cardId) {
 }
 
 function updateAllGauges() {
-  if (!gridEl) return;
-  $$(".brief-card", gridEl).forEach((el) => updateGauge(el.dataset.card));
+  if (!gridEl && !promotedGridEl) return;
+  if (gridEl) $$(".brief-card", gridEl).forEach((el) => updateGauge(el.dataset.card));
+  if (promotedGridEl) $$(".brief-card", promotedGridEl).forEach((el) => updateGauge(el.dataset.card));
 }
 
 function votesDocId() {
@@ -486,8 +518,7 @@ function allCommentsFor(cardId) {
 }
 
 function renderCommentsFor(cardId) {
-  if (!gridEl) return;
-  const cardEl = gridEl.querySelector(`.brief-card[data-card="${CSS.escape(cardId)}"]`);
+  const cardEl = findCardEl(cardId);
   if (!cardEl) return;
   const list = cardEl.querySelector(".comment-list");
   const countEl = cardEl.querySelector(".c-count");
@@ -506,8 +537,12 @@ function renderCommentsFor(cardId) {
 }
 
 function renderAllComments() {
-  if (!gridEl || !state.briefing) return;
-  state.briefing.cards.forEach((c) => renderCommentsFor(c.id));
+  if (!gridEl && !promotedGridEl) return;
+  const ids = new Set();
+  if (state.briefing && Array.isArray(state.briefing.cards)) state.briefing.cards.forEach((c) => ids.add(c.id));
+  if (gridEl) $$(".brief-card", gridEl).forEach((el) => ids.add(el.dataset.card));
+  if (promotedGridEl) $$(".brief-card", promotedGridEl).forEach((el) => ids.add(el.dataset.card));
+  ids.forEach((id) => renderCommentsFor(id));
 }
 
 function toggleComments(cardEl) {
@@ -568,6 +603,106 @@ async function submitComment(cardId, rawText, inputEl) {
 }
 
 /* =====================================================================
+   1F — B1 제보 승격 찌라시 (secrets.promoteVotes >= PROMOTE_THRESHOLD)
+   ===================================================================== */
+function promoCardId(docId) {
+  return PROMO_CARD_PREFIX + docId;
+}
+
+function getPromotedNotes() {
+  const src = state.fbPromotedLive
+    ? state.promoted
+    : state.secrets.filter((n) => (Number(n.promoteVotes) || 0) >= PROMOTE_THRESHOLD);
+  return src
+    .filter((n) => n && n.text && !n.adult)
+    .sort((a, b) => (b.promotedAtMs || b.createdAtMs || 0) - (a.promotedAtMs || a.createdAtMs || 0));
+}
+
+function recoverOpenComments(cardEl, cardId) {
+  if (!state.openComments.has(cardId)) return;
+  const toggle = cardEl.querySelector(".comments-toggle");
+  const body = cardEl.querySelector(".comments-body");
+  if (toggle && body) {
+    body.hidden = false;
+    toggle.setAttribute("aria-expanded", "true");
+  }
+}
+
+function promotedCardHTML(n) {
+  const cid = promoCardId(n.id);
+  const tag = effectiveTag({ bTag: n.bTag, tag: n.tag, category: n.category });
+  const votes = Math.max(PROMOTE_THRESHOLD, Number(n.promoteVotes) || 0);
+  const whenMs = n.promotedAtMs || n.createdAtMs;
+  const when = whenMs ? ` · ${escHTML(fmtRelative(whenMs))} 승격` : "";
+  return `
+    <article class="brief-card tone-promo promoted-card" data-card="${escHTML(cid)}" data-promoted-id="${escHTML(n.id)}">
+      <div class="brief-top">
+        <span class="cat-badge promo-badge">[🔥 B1 제보 승격]</span>
+        <span class="promo-tag-chip">#${escHTML(tag)}</span>
+        <span class="rumour-flag">B1 비밀 제보 · ${votes}표</span>
+      </div>
+      <h2 class="brief-title promo-title">${escHTML(n.text)}</h2>
+      <div class="brief-source promo-meta">B1 비밀 익명 라운지에서 투표로 승격됨${when}</div>
+      ${credAndCommentsHTML()}
+    </article>`;
+}
+
+function renderPromoted() {
+  if (!promotedGridEl) return;
+  const list = getPromotedNotes();
+  const sig = list.map((n) => `${n.id}:${n.promoteVotes}:${n.promotedAtMs || 0}:${n.text.length}`).join("|");
+  if (sig !== state.promotedSig) {
+    state.promotedSig = sig;
+    promotedGridEl.innerHTML = list.map((n) => promotedCardHTML(n)).join("");
+    list.forEach((n) => {
+      const cid = promoCardId(n.id);
+      const cardEl = findCardEl(cid);
+      if (cardEl) recoverOpenComments(cardEl, cid);
+      updateGauge(cid);
+      renderCommentsFor(cid);
+    });
+  }
+  if (promotedSectionEl) promotedSectionEl.hidden = list.length === 0;
+  if (promotedCountEl) promotedCountEl.textContent = String(list.length);
+  renderTicker();
+}
+
+function attachPromotedListener() {
+  if (!db || state.promotedAttached) return;
+  state.promotedAttached = true;
+  const q = query(
+    collection(db, "secrets"),
+    where("promoteVotes", ">=", PROMOTE_THRESHOLD)
+  );
+  onSnapshot(q, (snap) => {
+    state.fbPromotedLive = true;
+    const list = [];
+    snap.forEach((ds) => {
+      const d = ds.data() || {};
+      if (typeof d.kind === "string" && d.kind.indexOf("todac_") === 0) return;
+      if (!d.text || d.adult === true) return;
+      list.push({
+        id: ds.id,
+        text: String(d.text),
+        bTag: d.bTag || "",
+        tag: d.tag || "",
+        category: d.category || "",
+        masked: d.masked === true,
+        promoteVotes: Number(d.promoteVotes) || 0,
+        promotedAtMs: d.promotedAt && typeof d.promotedAt.toDate === "function" ? d.promotedAt.toDate().getTime() : 0,
+        createdAtMs: d.createdAt && typeof d.createdAt.toDate === "function" ? d.createdAt.toDate().getTime() : 0
+      });
+    });
+    state.promoted = list;
+    renderPromoted();
+  }, (err) => {
+    console.warn("[todac] promoted listener failed — falling back to feed notes", err);
+    state.fbPromotedLive = false;
+    renderPromoted();
+  });
+}
+
+/* =====================================================================
    B1 — 비밀 익명 라운지
    ===================================================================== */
 function attachSecretsListener() {
@@ -602,6 +737,8 @@ function attachSecretsListener() {
         bTag: d.bTag || "",
         tag: d.tag || "",
         masked: d.masked === true,
+        promoteVotes: Number(d.promoteVotes) || 0,
+        promotedAtMs: d.promotedAt && typeof d.promotedAt.toDate === "function" ? d.promotedAt.toDate().getTime() : 0,
         createdAtMs: d.createdAt && typeof d.createdAt.toDate === "function" ? d.createdAt.toDate().getTime() : Date.now(),
         reactions: {
           todac: Number(react.todac) || 0,
@@ -614,17 +751,19 @@ function attachSecretsListener() {
     state.secrets = notes;
     state.comments = comments;
 
-    const sig = notes.length + "|" + notes.map((n) => `${n.id},${n.createdAtMs},${n.reactions.todac},${n.reactions.agree},${n.reactions.secret}`).join(";");
+    const sig = notes.length + "|" + notes.map((n) => `${n.id},${n.createdAtMs},${n.reactions.todac},${n.reactions.agree},${n.reactions.secret},${n.promoteVotes},${n.promotedAtMs}`).join(";");
     if (sig !== state.notesSig) {
       state.notesSig = sig;
       renderFeed();
     }
     updateSecretCounter();
     renderAllComments();
+    if (!state.fbPromotedLive) renderPromoted();
   }, (err) => {
     console.warn("[todac] secrets listener failed", err);
     state.fbNotesLive = false;
     renderFeed();
+    if (!state.fbPromotedLive) renderPromoted();
   });
 }
 
@@ -696,11 +835,78 @@ function renderFeed() {
         ${reactBtn("agree", "🔥", "인정")}
         ${reactBtn("secret", "🤫", "비밀")}
       </div>
+      ${promoteBarHTML(n)}
     </article>`;
   }).join("");
 
   state.renderedIds = nextRendered;
   if (feedMoreEl) feedMoreEl.hidden = notes.length <= state.feedLimit;
+}
+
+function promoBarHTML(n) {
+  const id = escHTML(n.id);
+  const votes = Math.max(0, Number(n.promoteVotes) || 0);
+  const promoted = votes >= PROMOTE_THRESHOLD;
+  const myVoted = !!state.myPromotes[n.id];
+  if (promoted) {
+    return `
+      <div class="promote-bar promoted" data-promote="${id}">
+        <button type="button" class="promoted-btn" data-action="go-1f">✨ 1F 찌라시 승격됨 · [1F에서 보기 →]</button>
+        <div class="promote-gauge done" role="img" aria-label="1F 찌라시 승격 완료 ${votes}표"><div class="promote-fill" style="width:100%"></div></div>
+        <span class="promote-note">${votes}표가 모여 1F 오늘의 찌라시에 올라갔어요</span>
+      </div>`;
+  }
+  const pct = Math.min(100, Math.round((votes / PROMOTE_THRESHOLD) * 100));
+  const remain = Math.max(0, PROMOTE_THRESHOLD - votes);
+  return `
+      <div class="promote-bar" data-promote="${id}">
+        <button type="button" class="promote-btn${myVoted ? " voted" : ""}" data-action="promote" aria-pressed="${myVoted ? "true" : "false"}"${myVoted ? " disabled" : ""}>📣 찌라시 승격 (${votes}/${PROMOTE_THRESHOLD}표)</button>
+        <div class="promote-gauge" role="img" aria-label="찌라시 승격 진행 ${votes}/${PROMOTE_THRESHOLD}표"><div class="promote-fill" style="width:${pct}%"></div></div>
+        <span class="promote-note">${myVoted ? `✓ 투표 완료 · ${remain}표 더 모이면 1F 찌라시로 승격!` : `${PROMOTE_THRESHOLD}표가 모이면 1F 오늘의 찌라시로 승격!`}</span>
+      </div>`;
+}
+
+async function castPromoteVote(noteId) {
+  const note = state.secrets.find((n) => n.id === noteId);
+  if (!note) return;
+  const cur = Math.max(0, Number(note.promoteVotes) || 0);
+  if (cur >= PROMOTE_THRESHOLD) return;
+  if (state.myPromotes[noteId]) {
+    toast("이미 이 기기에서 승격 투표를 했어요");
+    return;
+  }
+  if (!db) {
+    toast("지금은 연결할 수 없어요. 잠시 후 다시 시도해 주세요");
+    return;
+  }
+
+  const prevVotes = cur;
+  const prevPromotedAtMs = note.promotedAtMs || 0;
+  const nextVotes = cur + 1;
+  const crossing = nextVotes >= PROMOTE_THRESHOLD;
+  const willStamp = crossing && !prevPromotedAtMs;
+
+  // 낙관적 반영 + 같은 브라우저 중복 투표 방지
+  state.myPromotes[noteId] = Date.now();
+  writeLS(LS_KEYS.myPromotes, state.myPromotes);
+  note.promoteVotes = nextVotes;
+  renderFeed();
+
+  try {
+    const ref = doc(db, "secrets", noteId);
+    const payload = { promoteVotes: increment(1) };
+    if (willStamp) payload.promotedAt = serverTimestamp();
+    await updateDoc(ref, payload);
+    if (crossing) toast(`🔥 ${PROMOTE_THRESHOLD}표 달성! 이 비밀 글이 1F 오늘의 찌라시로 승격됐어요!`);
+  } catch (e) {
+    console.warn("[todac] promote vote failed", e);
+    delete state.myPromotes[noteId];
+    writeLS(LS_KEYS.myPromotes, state.myPromotes);
+    note.promoteVotes = prevVotes;
+    note.promotedAtMs = prevPromotedAtMs;
+    renderFeed();
+    toast("승격 투표를 저장하지 못했어요. 잠시 후 다시 시도해 주세요");
+  }
 }
 
 function refreshReactionUI(noteId) {
@@ -895,36 +1101,39 @@ function bindEvents() {
     if (!state.isMoving && target !== state.floor) applyFloor(target);
   });
 
-  // 1F 카드: 투표 / 댓글 토글 (위임)
-  if (gridEl) {
-    gridEl.addEventListener("click", (e) => {
-      const toggle = e.target.closest(".comments-toggle");
-      if (toggle) {
-        const cardEl = toggle.closest(".brief-card");
-        if (cardEl) toggleComments(cardEl);
-        return;
-      }
-      const voteBtn = e.target.closest(".vote-btn");
-      if (voteBtn) {
-        const cardEl = voteBtn.closest(".brief-card");
-        if (cardEl) castVote(cardEl.dataset.card, voteBtn.dataset.vote);
-        return;
-      }
-      if (e.target.closest("#brief-retry")) {
-        loadBriefing().finally(() => attachVotesListener());
-      }
-    });
-    gridEl.addEventListener("submit", (e) => {
-      const form = e.target.closest(".comment-form");
-      if (!form) return;
-      e.preventDefault();
-      const cardEl = form.closest(".brief-card");
-      const input = form.querySelector("input");
-      if (cardEl && input) submitComment(cardEl.dataset.card, input.value, input);
-    });
-  }
+  // 1F 카드: 투표 / 댓글 토글 (위임) — 일반 브리핑 그리드 + B1 제보 승격 그리드 공통
+  const onBriefingClick = (e) => {
+    const toggle = e.target.closest(".comments-toggle");
+    if (toggle) {
+      const cardEl = toggle.closest(".brief-card");
+      if (cardEl) toggleComments(cardEl);
+      return;
+    }
+    const voteBtn = e.target.closest(".vote-btn");
+    if (voteBtn) {
+      const cardEl = voteBtn.closest(".brief-card");
+      if (cardEl) castVote(cardEl.dataset.card, voteBtn.dataset.vote);
+      return;
+    }
+    if (e.target.closest("#brief-retry")) {
+      loadBriefing().finally(() => attachVotesListener());
+    }
+  };
+  const onBriefingSubmit = (e) => {
+    const form = e.target.closest(".comment-form");
+    if (!form) return;
+    e.preventDefault();
+    const cardEl = form.closest(".brief-card");
+    const input = form.querySelector("input");
+    if (cardEl && input) submitComment(cardEl.dataset.card, input.value, input);
+  };
+  [gridEl, promotedGridEl].forEach((el) => {
+    if (!el) return;
+    el.addEventListener("click", onBriefingClick);
+    el.addEventListener("submit", onBriefingSubmit);
+  });
 
-  // B1 피드: 마스킹 벗기기 / 리액션 (위임)
+  // B1 피드: 마스킹 벗기기 / 리액션 / 찌라시 승격 투표 (위임)
   if (feedEl) {
     feedEl.addEventListener("click", (e) => {
       const maskBtn = e.target.closest(".mask-overlay");
@@ -935,6 +1144,17 @@ function bindEvents() {
           state.revealed.add(id);
           cardEl.classList.add("revealed");
         }
+        return;
+      }
+      const goBtn = e.target.closest(".promoted-btn");
+      if (goBtn) {
+        rideTo("1f");
+        return;
+      }
+      const promoteBtn = e.target.closest(".promote-btn");
+      if (promoteBtn) {
+        const cardEl = promoteBtn.closest(".secret-card");
+        if (cardEl) castPromoteVote(cardEl.dataset.id);
         return;
       }
       const reactBtn = e.target.closest(".react-btn");
@@ -962,6 +1182,9 @@ function bindEvents() {
 
 function init() {
   gridEl = $("#briefing-grid");
+  promotedSectionEl = $("#promoted-section");
+  promotedGridEl = $("#promoted-grid");
+  promotedCountEl = $("#promoted-count");
   tickerTrackEl = $("#ticker-track");
   feedEl = $("#secrets-feed");
   feedEmptyEl = $("#secrets-empty");
@@ -976,6 +1199,7 @@ function init() {
   updateSecretCounter();
   renderFeed();
 
+  attachPromotedListener();
   loadBriefing().finally(() => attachVotesListener());
   attachSecretsListener();
 }

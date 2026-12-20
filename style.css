@@ -364,6 +364,65 @@ main { width: 100%; }
   .briefing-grid { grid-template-columns: 1fr 1fr; align-items: start; }
 }
 
+/* 1F — B1 제보 승격 찌라시 블록 */
+.promoted-section { margin: 0 0 18px; }
+.promoted-section[hidden] { display: none; }
+.promoted-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 2px 2px 9px;
+}
+.promoted-kicker {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10.5px;
+  letter-spacing: 1.5px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: #17181e;
+  color: #ffd166;
+  white-space: nowrap;
+}
+.promoted-head h2 {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: -.2px;
+  color: var(--ink);
+}
+.promoted-head h2 b {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+  font-weight: 400;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: #fff;
+}
+.promoted-sub { flex: 1 1 100%; font-size: 11px; line-height: 1.4; color: var(--muted); }
+.promoted-grid { gap: 14px; }
+.promoted-card { background: linear-gradient(180deg, #fff7e8 0%, #fffdf7 62%); }
+.tone-promo .cat-badge.promo-badge {
+  background: linear-gradient(100deg, #ff7a1a, #e11d2e);
+  box-shadow: 0 2px 0 rgba(143, 15, 27, .35);
+}
+.promo-tag-chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--chip);
+  border: 1px solid var(--line-soft);
+  color: #4a463a;
+  white-space: nowrap;
+}
+.promo-title { font-size: 17.5px; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.promo-meta { margin-bottom: 10px; }
+
 .brief-card {
   position: relative;
   background: var(--panel);
@@ -966,6 +1025,82 @@ main { width: 100%; }
 }
 .feed-more[hidden] { display: none; }
 
+/* B1 비밀 카드 — 찌라시 승격 투표 */
+.promote-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px dashed rgba(255, 255, 255, .1);
+}
+.promote-btn {
+  appearance: none;
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 179, 71, .42);
+  background: rgba(255, 179, 71, .1);
+  color: #ffd9a0;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -.1px;
+  line-height: 1.25;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .2s ease, border-color .2s ease, transform .1s ease, box-shadow .2s ease;
+}
+.promote-btn:active { transform: scale(.98); }
+.promote-btn.voted,
+.promote-btn:disabled {
+  background: rgba(255, 255, 255, .05);
+  border-color: rgba(255, 255, 255, .16);
+  color: #b9b0d6;
+  cursor: default;
+  box-shadow: none;
+  transform: none;
+}
+.promote-gauge {
+  height: 8px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, .08);
+  border: 1px solid rgba(255, 255, 255, .12);
+}
+.promote-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #ff8a4c, #ffb347);
+  transition: width .45s cubic-bezier(.25, .8, .3, 1);
+}
+.promote-gauge.done { border-color: rgba(255, 179, 71, .6); }
+.promote-gauge.done .promote-fill {
+  background: linear-gradient(90deg, #ffb347, #ffdf8a);
+  box-shadow: 0 0 10px rgba(255, 179, 71, .55);
+}
+.promote-note { font-size: 10.5px; color: var(--muted); line-height: 1.35; letter-spacing: .1px; }
+.promoted-btn {
+  appearance: none;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 11px;
+  background: linear-gradient(150deg, #ffb347 0%, #ff8a4c 55%, #ff6a3d 100%);
+  color: #1b1008;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: -.1px;
+  line-height: 1.3;
+  box-shadow: 0 3px 0 #a53f16, 0 0 18px rgba(255, 138, 76, .35);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .1s ease, box-shadow .1s ease;
+}
+.promoted-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #a53f16; }
+
 /* =====================================================================
    푸터 & 크로스 링크
    ===================================================================== */
@@ -1037,6 +1172,8 @@ body[data-floor="b1"] .toast { background: #2a1a52; border: 1px solid #b388ff; c
   .brief-title { font-size: 18px; }
   .secret-actions { gap: 5px; }
   .react-btn { font-size: 11.8px; padding: 6px 2px; }
+  .promote-btn, .promoted-btn { font-size: 12px; padding-left: 6px; padding-right: 6px; }
+  .promo-title { font-size: 16.5px; }
 }
 
 /* 접근성: 모션 최소화 */

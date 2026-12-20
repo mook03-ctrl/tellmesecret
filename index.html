@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>todac.me — 1F 오늘의 찌라시 로비 · B1 비밀 익명 라운지</title>
+  <title>todac.me — 오늘의 찌라시 로비 · B1 비밀 익명 라운지 | 매일 이슈 브리핑</title>
 
   <!-- SEO -->
-  <meta name="description" content="매일 아침 갱신되는 오늘의 이슈·찌라시 브리핑 1F 로비와, 자정이면 사라지는 비밀 익명 메모 B1 라운지. 진짜일 듯/카더라로 직접 판정하고 익명 한 줄 평을 남겨보세요.">
-  <meta name="keywords" content="오늘의 찌라시, 이슈 브리핑, 익명 게시판, 익명 라운지, 비밀 메모, 한 줄 평, 토닥, todac">
+  <meta name="description" content="매일 갱신되는 1F 오늘의 찌라시 로비에서 오늘의 이슈를 진짜일 듯/카더라로 판정하고, B1 비밀 익명 라운지에서 익명으로 남긴 비밀 메모는 5표가 모이면 1F 찌라시로 승격됩니다. 로그인 없이 익명 한 줄 평까지.">
+  <meta name="keywords" content="오늘의 찌라시, 찌라시, 오늘의 이슈, 이슈 브리핑, 익명 게시판, 익명 라운지, 비밀 메모, 비밀 익명 라운지, 찌라시 승격, 찌라시 승격 투표, 신빙성 게이지, 진짜일 듯 카더라, 익명 한 줄 평, 토닥, todac, todac.me">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://todac.me/">
 
@@ -16,13 +16,13 @@
   <meta property="og:url" content="https://todac.me/">
   <meta property="og:site_name" content="todac.me">
   <meta property="og:locale" content="ko_KR">
-  <meta property="og:title" content="오늘의 찌라시 1F · 비밀 익명 라운지 B1 | todac.me">
-  <meta property="og:description" content="엘리베이터를 타고 1F 오늘의 찌라시 로비에서 오늘의 이슈를 훑고, B1 비밀방에서 익명으로 속마음을 털어놓으세요.">
+  <meta property="og:title" content="todac.me — 오늘의 찌라시 로비 · B1 비밀 익명 라운지">
+  <meta property="og:description" content="매일 갱신되는 오늘의 찌라시를 진짜일 듯/카더라로 판정하고, B1 비밀 메모에 5표가 모이면 1F 찌라시로 승격. 로그인 없이 익명 한 줄 평까지.">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="오늘의 찌라시 1F · 비밀 익명 라운지 B1">
-  <meta name="twitter:description" content="매일 갱신되는 오늘의 이슈 브리핑과 자정에 사라지는 비밀 익명 메모.">
+  <meta name="twitter:title" content="오늘의 찌라시 로비 · B1 비밀 익명 라운지 | todac.me">
+  <meta name="twitter:description" content="매일 갱신되는 이슈를 진짜일 듯/카더라로 판정하는 1F 로비, 자정에 사라지는 비밀 메모와 찌라시 승격 투표가 있는 B1 라운지.">
 
   <!-- Structured data -->
   <script type="application/ld+json">
@@ -30,17 +30,22 @@
     "@context": "https://schema.org",
     "@type": "WebSite",
     "name": "todac.me",
-    "alternateName": "오늘의 찌라시 · 비밀 익명 라운지",
+    "alternateName": "오늘의 찌라시 로비 · B1 비밀 익명 라운지",
     "url": "https://todac.me/",
-    "description": "매일 갱신되는 오늘의 이슈·찌라시 브리핑 1F 로비와 자정에 사라지는 비밀 익명 메모 B1 라운지.",
-    "inLanguage": "ko"
+    "description": "매일 갱신되는 오늘의 이슈를 진짜일 듯/카더라로 판정하는 1F 오늘의 찌라시 로비와, 익명 비밀 메모에 승격 투표를 보내 5표가 모이면 1F 찌라시로 승격되는 B1 비밀 익명 라운지.",
+    "inLanguage": "ko",
+    "publisher": {
+      "@type": "Organization",
+      "name": "todac.me",
+      "url": "https://todac.me/"
+    }
   }
   </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@300;400;500;700;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2.01">
+  <link rel="stylesheet" href="style.css?v=2.02">
 
   <!-- Google AdSense -->
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7863183620197765" crossorigin="anonymous"></script>
@@ -97,6 +102,16 @@
       </div>
 
       <p class="briefing-intro" id="briefing-intro">오늘의 이슈를 불러오는 중…</p>
+
+      <!-- B1 제보 승격 찌라시 (promoteVotes >= 5) -->
+      <section class="promoted-section" id="promoted-section" aria-label="B1 제보 승격 찌라시" hidden>
+        <div class="promoted-head">
+          <span class="promoted-kicker">B1 → 1F</span>
+          <h2>제보 승격 찌라시 <b id="promoted-count">0</b></h2>
+          <span class="promoted-sub">B1 비밀 글에 5표가 모이면 1F 오늘의 찌라시 뉴스로 올라옵니다</span>
+        </div>
+        <div id="promoted-grid" class="briefing-grid promoted-grid" aria-live="polite"></div>
+      </section>
 
       <div id="briefing-grid" class="briefing-grid" aria-live="polite"></div>
 
@@ -180,6 +195,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="script.js?v=2.0"></script>
+  <script type="module" src="script.js?v=2.1"></script>
 </body>
 </html>
