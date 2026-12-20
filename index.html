@@ -1,227 +1,185 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Todac, Todac - 아무 이유 없이 끄적이는 공간</title>
-    
-    <!-- SEO Meta Tags -->
-    <meta name="description" content="Todac (토닥) - 아무 이유 없이 끄적이는 익명 공간. 해시태그(#)로 감정을 나누고 다른 사람들의 속마음을 들여다보세요. Leave your random thoughts anonymously. 理由もなく、心の中の思いをつぶやいてみてください。">
-    <meta name="keywords" content="익명 게시판, 끄적이기, 해시태그, 토닥토닥, 자유게시판, random thoughts, scribble, hashtag, todac, 匿名掲示板, つぶやき, ハッシュタグ">
-    <meta name="robots" content="index, follow">
-    <link rel="canonical" href="https://todac.me/">
-    
-    <!-- Open Graph / SNS Share -->
-    <meta property="og:type" content="website">
-    <meta property="og:url" content="https://todac.me/">
-    <meta property="og:title" content="Todac, Todac - 아무 이유 없이 끄적이는 공간 | 理由もなくつぶやく場所">
-    <meta property="og:description" content="나만의 끄적임을 남기고, 해시태그(#)로 누군가와 즐겁게 연결되는 익명 공간, Todac입니다. Just leave your random thoughts safely.">
-    
-    <!-- Twitter -->
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:url" content="https://todac.me/">
-    <meta name="twitter:title" content="Todac, Todac - Scribble your thoughts / つぶやき">
-    <meta name="twitter:description" content="익명으로 남기고 해시태그로 공감하는 나만의 끄적임. 匿名で繋がる自分だけのつぶやき。">
-    
-    <!-- JSON-LD Structured Data for Google -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      "name": "Todac, Todac",
-      "url": "https://todac.me/",
-      "description": "A place to scribble random thoughts and connect via hashtags. 해시태그로 공감하는 자유로운 끄적임 공간. ハッシュタグで繋がる自由なつぶやき空間。",
-      "inLanguage": ["ko", "en", "ja"]
-    }
-    </script>
-    <link rel="stylesheet" href="style.css?v=4.14">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&family=Cinzel:wght@400;600&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Google AdSense Main Library -->
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7863183620197765" crossorigin="anonymous"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>todac.me — 1F 오늘의 찌라시 로비 · B1 비밀 익명 라운지</title>
+
+  <!-- SEO -->
+  <meta name="description" content="매일 아침 갱신되는 오늘의 이슈·찌라시 브리핑 1F 로비와, 자정이면 사라지는 비밀 익명 메모 B1 라운지. 진짜일 듯/카더라로 직접 판정하고 익명 한 줄 평을 남겨보세요.">
+  <meta name="keywords" content="오늘의 찌라시, 이슈 브리핑, 익명 게시판, 익명 라운지, 비밀 메모, 한 줄 평, 토닥, todac">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://todac.me/">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://todac.me/">
+  <meta property="og:site_name" content="todac.me">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:title" content="오늘의 찌라시 1F · 비밀 익명 라운지 B1 | todac.me">
+  <meta property="og:description" content="엘리베이터를 타고 1F 오늘의 찌라시 로비에서 오늘의 이슈를 훑고, B1 비밀방에서 익명으로 속마음을 털어놓으세요.">
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="오늘의 찌라시 1F · 비밀 익명 라운지 B1">
+  <meta name="twitter:description" content="매일 갱신되는 오늘의 이슈 브리핑과 자정에 사라지는 비밀 익명 메모.">
+
+  <!-- Structured data -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "todac.me",
+    "alternateName": "오늘의 찌라시 · 비밀 익명 라운지",
+    "url": "https://todac.me/",
+    "description": "매일 갱신되는 오늘의 이슈·찌라시 브리핑 1F 로비와 자정에 사라지는 비밀 익명 메모 B1 라운지.",
+    "inLanguage": "ko"
+  }
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@300;400;500;700;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=2.0">
+
+  <!-- Google AdSense -->
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7863183620197765" crossorigin="anonymous"></script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%23101218'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='%23ffb347' font-family='monospace'%3E1F%3C/text%3E%3C/svg%3E">
 </head>
-<body data-lang="en">
-    <div class="bg-stars"></div>
-    <div class="bg-mist"></div>
+<body data-floor="1f">
 
-    <header class="header">
-        <div class="top-right-controls">
-            <div class="search-box">
-                <input type="text" id="author-search" class="search-input" maxlength="7">
-                <i class="fas fa-search" id="search-btn"></i>
-            </div>
-            <div class="language-selector">
-                <button id="lang-ko" class="lang-btn">KO</button>
-                <span class="lang-divider">|</span>
-                <button id="lang-en" class="lang-btn active">EN</button>
-                <span class="lang-divider">|</span>
-                <button id="lang-jp" class="lang-btn">JP</button>
-            </div>
-        </div>
-        <div class="header-center">
-            <h1 class="title" onclick="window.location.href='https://todac.me'" style="cursor: pointer; font-family: 'Caveat', cursive; font-size: 5rem; color: #ffffff; text-shadow: 0 0 15px rgba(255, 143, 143, 0.4), 0 0 40px rgba(122, 154, 255, 0.2); font-weight: 400; letter-spacing: 2px; margin-bottom: -10px;">Todac, Todac</h1>
-            <p style="font-family: 'Inter', sans-serif; font-size: 1.05rem; color: #ffffff; margin-top: 8px; font-weight: 400; letter-spacing: 1.2px; text-shadow: 0 0 10px rgba(255, 143, 143, 0.3), 0 0 20px rgba(122, 154, 255, 0.3); font-style: italic;">
-                <span class="en-only">Just leave a scribble for no reason at all.</span>
-                <span class="ko-only">그냥 아무 이유 없이 끄적이고 가세요.</span>
-                <span class="ja-only">ただ理由もなく、つぶやいていってください。</span>
-            </p>
-        </div>
-        <div class="counter-wrapper">
-            <span class="counter-label">
-                <span class="en-only">Total Scribbles</span>
-                <span class="ko-only">전체 끄적임</span>
-            </span>
-            <span id="secret-counter" class="counter-value">0</span>
-            <div class="filter-adult-control" style="display: none;">
-                <label class="checkbox-container">
-                    <input type="checkbox" id="filter-adult-view">
-                    <span class="checkmark"></span>
-                    <span class="en-only">Show Hidden</span>
-                    <span class="ko-only">비노출 표시</span>
-                    <span class="ja-only">非公開を表示</span>
-                </label>
-            </div>
-        </div>
-    </header>
+  <!-- 엘리베이터 문 전환 레이어 -->
+  <div class="lift-doors" id="lift-doors" aria-hidden="true">
+    <div class="door door-left"></div>
+    <div class="door door-right"></div>
+    <div class="door-seam"></div>
+    <div class="door-sign" id="door-sign">▼ B1</div>
+  </div>
 
-    <div class="privacy-wrapper">
-        <p class="privacy-notice" style="font-family: 'Inter', sans-serif; font-weight: 300; font-style: italic; color: rgba(253, 245, 230, 0.6); font-size: 0.75rem; letter-spacing: 0.3px;">
-            <span class="en-only">We do not collect or track any of your information.</span>
-            <span class="ko-only">당신의 어떠한 정보도 수집하거나 추적하지 않습니다.</span>
-        </p>
+  <!-- 플로팅 엘리베이터 층수 컨트롤러 -->
+  <header class="lift-panel" id="lift-panel">
+    <div class="lift-display" aria-live="polite">
+      <span class="lift-arrow" id="lift-arrow">▲</span>
+      <span class="floor-led" id="floor-led">1F</span>
     </div>
+    <nav class="floor-buttons" role="tablist" aria-label="층 이동">
+      <button type="button" class="floor-btn active" id="btn-1f" role="tab" aria-selected="true" aria-controls="floor-1f" data-floor="1f">
+        <span class="fb-top">1F 로비</span>
+        <span class="fb-sub">오늘의 찌라시</span>
+      </button>
+      <button type="button" class="floor-btn" id="btn-b1" role="tab" aria-selected="false" aria-controls="floor-b1" data-floor="b1">
+        <span class="fb-top">B1 비밀방</span>
+        <span class="fb-sub">익명 라운지</span>
+      </button>
+    </nav>
+  </header>
 
-    <main class="main-content">
-        <section class="secrets-carousel">
-            <div id="secrets-container" class="secrets-container">
-                <!-- Secret cards injected by JavaScript -->
-            </div>
-            <button id="more-btn" class="more-secrets-btn disabled" title="Scribble something to see more">
-                <i class="fas fa-chevron-right"></i>
-            </button>
-        </section>
-    </main>
+  <main id="main">
 
-    <footer class="footer-input">
-        <div class="input-panel glass">
-            <textarea id="secret-input" placeholder="Quietly write your secret here..." rows="5"></textarea>
-            <div style="display: flex; flex-direction: column; align-items: flex-start; margin: 6px 0 16px 0; padding-left: 2px; gap: 4px;">
-                <div id="unlock-hint" style="text-align: left; color: rgba(148, 163, 184, 0.4);">
-                    <span class="en-only" style="font-family: 'Inter', sans-serif; font-size: min(3.5vw, 0.85rem); font-style: italic; font-weight: 300; opacity: 0.9; white-space: nowrap; letter-spacing: -0.2px;">Leave a quick scribble to unlock more notes.</span>
-                    <span class="ko-only" style="font-family: inherit; font-size: min(3.5vw, 0.8rem); font-style: italic; font-weight: 300; opacity: 0.8; display: inline-block; white-space: nowrap; letter-spacing: -0.5px;">끄적임 하나를 남기면 다른 글을 더 볼 수 있습니다.</span>
-                    <span class="ja-only" style="font-family: inherit; font-size: min(3.5vw, 0.8rem); font-style: italic; font-weight: 300; opacity: 0.8; display: inline-block; white-space: nowrap; letter-spacing: -0.5px;">一つのつぶやきを残すと、他のメモをもっと見ることができます。</span>
-                </div>
-                <div style="text-align: left; color: rgba(148, 163, 184, 0.3); font-size: 0.75rem; font-weight: 300; letter-spacing: 0.5px;">
-                    #Tag #Tag ...
-                </div>
-            </div>
-            <div class="controls-row">
-                <div class="options-group">
-                    <div class="custom-select-wrapper">
-                        <input type="text" id="author-input" class="dropdown author-input" maxlength="7">
-                    </div>
-                    <div class="custom-select-wrapper">
-                        <select id="recipient-select" class="dropdown">
-                            <option value="To someone">To someone</option>
-                            <option value="To you">To you</option>
-                        </select>
-                        <i class="fas fa-caret-down select-icon"></i>
-                    </div>
-                    <div class="custom-select-wrapper">
-                        <select id="category-select" class="dropdown">
-                            <option value="Personal">Personal</option>
-                            <option value="Society">Society</option>
-                            <option value="Company">Company</option>
-                        </select>
-                        <i class="fas fa-caret-down select-icon"></i>
-                    </div>
-                    <label class="checkbox-container">
-                        <input type="checkbox" id="adult-only">
-                        <span class="checkmark"></span>
-                        <span class="en-only">Hidden</span>
-                        <span class="ko-only">비노출</span>
-                        <span class="ja-only">非公開</span>
-                    </label>
-                </div>
-                <button id="submit-btn" class="submit-btn">
-                    <span class="en-only">Leave Scribble</span>
-                    <span class="ko-only">끄적이기</span>
-                    <span class="ja-only">書き込む</span>
-                </button>
-            </div>
+    <!-- ============ 1F : 오늘의 찌라시 로비 ============ -->
+    <section id="floor-1f" class="floor floor-1f" role="tabpanel" aria-labelledby="btn-1f">
+      <div class="news-masthead">
+        <div class="masthead-top">
+          <span class="news-stamp">속보</span>
+          <span class="news-date" id="briefing-date">2026.12.20 (일)</span>
+          <span class="news-edition" id="briefing-edition">저녁판</span>
         </div>
-    </footer>
+        <h1 class="news-title">오늘의 찌라시</h1>
+        <p class="news-subtitle">1F 로비 · 매일 아침 새로 갱신되는 오늘의 이슈 브리핑</p>
+      </div>
 
-    <div class="footer-copyright">
-        <p class="en-only">Todac: A Korean onomatopoeia for a gentle pat on the back.</p>
-        <p class="ko-only">Todac: 등을 가볍게 토닥이는 소리를 나타내는 의성어입니다.</p>
-        <p class="ja-only">Todac：背中を軽くポンポンと叩く音を表す韓国語の擬音語です。</p>
-        <p>Copyright 2026 todac.me, v0.6</p>
-    </div>
-
-    <!-- Ad Pop-up Modal -->
-    <div id="ad-modal" class="modal hidden">
-        <div class="modal-box glass">
-            <button id="close-modal" class="close-btn"><i class="fas fa-times"></i></button>
-            <div class="ad-content" style="padding: 1rem 0; width: 100%; display: flex; justify-content: center;">
-                <!-- Google AdSense Standard Block -->
-                <ins class="adsbygoogle"
-                     style="display:block; width:100%; height:250px;"
-                     data-ad-client="ca-pub-7863183620197765"
-                     data-ad-format="auto"
-                     data-full-width-responsive="true"></ins>
-            </div>
+      <!-- 속보 전광판 -->
+      <div class="ticker" aria-label="속보 전광판">
+        <span class="ticker-label">속보</span>
+        <div class="ticker-viewport">
+          <div class="ticker-track" id="ticker-track"></div>
         </div>
-    </div>
+      </div>
 
-    <!-- Admin Dashboard (Hidden by default) -->
-    <div id="admin-dashboard" class="admin-dashboard hidden">
-        <div class="admin-panel glass">
-            <div class="admin-header">
-                <h2><i class="fas fa-shield-alt"></i> SYSTEM ADMINISTRATOR</h2>
-                <button id="exit-admin-btn" class="exit-btn"><i class="fas fa-sign-out-alt"></i> Exit</button>
-            </div>
-            
-            <div id="admin-loading" class="admin-loading">
-                <i class="fas fa-circle-notch fa-spin"></i> Fetching records...
-            </div>
-            
-            <div id="admin-content" class="admin-content hidden">
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <h3>Total Posts</h3>
-                        <div id="admin-total-posts" class="stat-value">0</div>
-                    </div>
-                    
-                    <div class="stat-card">
-                        <h3>By Category</h3>
-                        <div class="category-stats">
-                            <div class="cat-stat"><span>Personal</span><strong id="stat-personal">0</strong></div>
-                            <div class="cat-stat"><span>Society</span><strong id="stat-society">0</strong></div>
-                            <div class="cat-stat"><span>Company</span><strong id="stat-company">0</strong></div>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="chart-section stat-card">
-                    <h3>Daily Uploads</h3>
-                    <div id="admin-daily-chart" class="bar-chart-container">
-                        <!-- Bars injected by JS -->
-                    </div>
-                </div>
-                
-                <div class="moderation-section stat-card">
-                    <h3>Post Moderation (Real Database)</h3>
-                    <div id="moderation-list" class="moderation-list">
-                        <!-- Post items injected by JS -->
-                    </div>
-                </div>
-            </div>
+      <p class="briefing-intro" id="briefing-intro">오늘의 이슈를 불러오는 중…</p>
+
+      <div id="briefing-grid" class="briefing-grid" aria-live="polite"></div>
+
+      <p class="briefing-footnote">
+        ※ 진짜일 듯 / 카더라 판정과 익명 한 줄 평은 모두 익명으로 저장되며, 연결이 끊겨도 이 브라우저에 기억됩니다.<br>
+        ※ 찌라시는 참고용이며, 투자·법률 등 중요한 결정의 근거로 쓰지 마세요.
+      </p>
+    </section>
+
+    <!-- ============ B1 : 비밀 익명 라운지 ============ -->
+    <section id="floor-b1" class="floor floor-b1" role="tabpanel" aria-labelledby="btn-b1" hidden>
+      <div class="lounge-head">
+        <span class="lounge-floor">B1</span>
+        <h1 class="lounge-title">비밀 익명 라운지</h1>
+        <p class="lounge-sub">불 끄고, 이름 없이, 오늘 밤만 남는 이야기</p>
+      </div>
+
+      <!-- 자정 소각 타이머 -->
+      <div class="burn-timer" id="burn-timer">
+        <span class="burn-label">🔥 오늘 밤 자정까지 남는 비밀 메모</span>
+        <span class="burn-count" id="burn-countdown">00:00:00</span>
+      </div>
+
+      <!-- 비밀 메모 작성 폼 -->
+      <form class="secret-form" id="secret-form" autocomplete="off">
+        <div class="form-title">오늘의 비밀 남기기 <span class="form-count"><b id="secret-counter">0</b>개 쌓임</span></div>
+
+        <div class="tag-options" id="tag-options" role="radiogroup" aria-label="태그 선택">
+          <label class="tag-chip"><input type="radio" name="btag" value="회사뒷담"><span>#회사뒷담</span></label>
+          <label class="tag-chip"><input type="radio" name="btag" value="업계카더라"><span>#업계카더라</span></label>
+          <label class="tag-chip"><input type="radio" name="btag" value="연애비밀"><span>#연애비밀</span></label>
+          <label class="tag-chip"><input type="radio" name="btag" value="아무말" checked><span>#아무말</span></label>
         </div>
-    </div>
 
-    <script type="module" src="script.js?v=4.14"></script>
+        <textarea id="secret-input" class="secret-input" maxlength="300" rows="3" placeholder="아무도 모르는 비밀을 한 줄 혹은 짧게 적어보세요… (최대 300자)"></textarea>
+
+        <label class="mask-toggle" for="mask-toggle">
+          <input type="checkbox" id="mask-toggle">
+          <span class="mask-switch" aria-hidden="true"></span>
+          <span class="mask-label">████ 마스킹으로 가리기 <small>(다른 사람이 터치하면 스르르 벗겨져요)</small></span>
+        </label>
+
+        <button type="submit" id="submit-btn" class="submit-btn">🤫 비밀 남기기</button>
+      </form>
+
+      <!-- 태그 필터 -->
+      <div class="b1-filter" id="b1-filter" role="tablist" aria-label="태그 필터">
+        <button type="button" class="filter-btn active" data-filter="all">전체</button>
+        <button type="button" class="filter-btn" data-filter="회사뒷담">#회사뒷담</button>
+        <button type="button" class="filter-btn" data-filter="업계카더라">#업계카더라</button>
+        <button type="button" class="filter-btn" data-filter="연애비밀">#연애비밀</button>
+        <button type="button" class="filter-btn" data-filter="아무말">#아무말</button>
+      </div>
+
+      <div id="secrets-feed" class="secrets-feed" aria-live="polite"></div>
+      <div id="secrets-empty" class="secrets-empty" hidden>
+        <div class="empty-ghost">👻</div>
+        <p>아직 이 태그에 남겨진 비밀이 없어요.<br>첫 번째 비밀을 남겨보세요.</p>
+      </div>
+      <button type="button" id="feed-more" class="feed-more" hidden>비밀 더 보기 ▾</button>
+    </section>
+  </main>
+
+  <!-- 크로스 링크 & 푸터 -->
+  <footer class="site-footer">
+    <div class="cross-links">
+      <a class="cross-link" href="https://saju-match.com" target="_blank" rel="noopener">
+        <span class="cross-emoji">🔮</span>
+        <span class="cross-text">오늘 내 사주·운세 →</span>
+        <strong>saju-match.com</strong>
+      </a>
+      <a class="cross-link" href="https://angrywork.com" target="_blank" rel="noopener">
+        <span class="cross-emoji">🥊</span>
+        <span class="cross-text">직장인 스트레스 →</span>
+        <strong>angrywork.com</strong>
+      </a>
+    </div>
+    <p class="footer-privacy">당신의 어떠한 개인정보도 수집하거나 추적하지 않습니다. 로그인도 이름도 필요 없어요.</p>
+    <p class="footer-copy">© 2026 todac.me · 토닥, 토닥</p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="script.js?v=2.0"></script>
 </body>
 </html>

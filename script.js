@@ -1,10 +1,14 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
 import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-analytics.js";
-import { 
-    getFirestore, collection, addDoc, onSnapshot, serverTimestamp, query, orderBy, limit, getDocs, deleteDoc, doc, increment
+import {
+  getFirestore, collection, addDoc, onSnapshot, serverTimestamp, query,
+  orderBy, limit, doc, increment, setDoc, updateDoc
 } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-firestore.js";
 
-// Your web app's Firebase configuration
+/* =====================================================================
+   todac.me — 1F 오늘의 찌라시 로비 ↔ B1 비밀 익명 라운지
+   ===================================================================== */
+
 const firebaseConfig = {
   apiKey: "AIzaSyBUqe-XAbE1XkUh0i511LJ82emllR1AAFQ",
   authDomain: "tellmescret.firebaseapp.com",
@@ -15,871 +19,969 @@ const firebaseConfig = {
   measurementId: "G-V1V7P6L0RT"
 };
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-const analytics = getAnalytics(app);
-const db = getFirestore(app);
-const secretsCollection = collection(db, "secrets");
-
-// Pre-populated secrets to establish the mood (Base Data)
-const dummySecrets = [
-    // English
-    { text: "I just saw a stray cat and it made my day. It was so fluffy I wanted to take it home.", category: "To everyone", adult: false },
-    { text: "I didn't do anything productive today, but somehow I'm okay with that. Sometimes doing nothing is exactly what you need.", category: "To me", adult: false },
-    { text: "Just randomly thought about that one time I tripped in middle school. Why does my brain remember this?", category: "To everyone", adult: false },
-    { text: "I really want a pizza right now, but it's 2 AM. The struggle is real.", category: "To everyone", adult: false },
-    
-    // Korean
-    { text: "오늘 길가다가 진짜 귀여운 강아지를 봤다. 꼬리를 살랑살랑 흔드는데 심장 멎는 줄 알았어.", category: "To everyone", adult: false },
-    { text: "다이어트 한다고 해놓고 방금 라면 물 올렸다. 뭐 어때, 맛있게 먹으면 0칼로리.", category: "To me", adult: false },
-    { text: "비 오는 날 집에서 빗소리 들으면서 커피 마시는 게 세상에서 제일 좋아.", category: "To everyone", adult: false },
-    { text: "아무것도 안 하고 누워만 있었는데 벌써 저녁이야. 내 주말 어디 갔지?", category: "To me", adult: false },
-
-    // Japanese
-    { text: "今日見た夕焼けがすごく綺麗だった。ただそれだけだけど、誰かにも見せたかったな。", category: "To everyone", adult: false },
-    { text: "ダイエット中なのに甘いものを食べてしまった。明日から本気出す…たぶん。", category: "To me", adult: false },
-    { text: "昔好きだった曲を久しぶりに聴いたら、あの頃の匂いがした気がする。", category: "To everyone", adult: false },
-    { text: "何もしたくない日ってあるよね。今日は一日中パジャマで過ごした。", category: "To me", adult: false },
-
-    // Spanish
-    { text: "Hoy vi un perro en la calle y me sonrió. Quizás fue mi imaginación, pero me hizo el día.", category: "To everyone", adult: false },
-    { text: "Prometí hacer ejercicio pero aquí estoy, comiendo helado. Mañana será otro día.", category: "To me", adult: false },
-    { text: "Qué lindo es dormir mientras llueve. Ese sonido me da una paz increíble.", category: "To everyone", adult: false },
-    { text: "Tengo muchas cosas que hacer, pero primero una siesta. Las prioridades son claras.", category: "To me", adult: false },
-    
-    // Adult Only (19+) Themes (Still random venting but 19+)
-    { text: "I went out drinking thinking I'd just have one beer. Woke up on my friend's lawn. Classic.", category: "To everyone", adult: true },
-    { text: "어제 술김에 전 애인한테 자니? 라고 보냈다. 진짜 이불킥 오천번 하고 싶다 ㅠㅠ 미쳤지 내가.", category: "To me", adult: true },
-    { text: "飲み会で調子に乗って上司のモノマネをしたら、後ろに本人がいた。明日会社に行きたくない。", category: "To everyone", adult: true },
-    { text: "Me tomé tres tequilas de más y le escribí a mi ex. ¿Por qué el alcohol me hace hacer estas cosas?", category: "To me", adult: true }
-];
-
-let basePostsRegistered = 2400; // Base thematic counter
-let totalDisplayedCounter = "...";
-let allSecrets = [...dummySecrets];
-let currentDisplayed = [];
-let availableUnlocks = 0;
-let currentSearchQuery = '';
-
-// DOM references
-const secretsContainer = document.getElementById('secrets-container');
-const secretCounter = document.getElementById('secret-counter');
-const moreBtn = document.getElementById('more-btn');
-const adModal = document.getElementById('ad-modal');
-const closeModal = document.getElementById('close-modal');
-const secretInput = document.getElementById('secret-input');
-const recipientSelect = document.getElementById('recipient-select');
-const categorySelect = document.getElementById('category-select');
-const adultOnlyCheckbox = document.getElementById('adult-only');
-const submitBtn = document.getElementById('submit-btn');
-const filterAdultView = document.getElementById('filter-adult-view');
-const authorInput = document.getElementById('author-input');
-const authorSearch = document.getElementById('author-search');
-const searchBtn = document.getElementById('search-btn');
-const secretsCarousel = document.querySelector('.secrets-carousel');
-
-// Admin DOM
-const adminDashboard = document.getElementById('admin-dashboard');
-const exitAdminBtn = document.getElementById('exit-admin-btn');
-const adminLoading = document.getElementById('admin-loading');
-const adminContent = document.getElementById('admin-content');
-const adminTotalPosts = document.getElementById('admin-total-posts');
-const statPersonal = document.getElementById('stat-personal');
-const statSociety = document.getElementById('stat-society');
-const statCompany = document.getElementById('stat-company');
-const adminDailyChart = document.getElementById('admin-daily-chart');
-const moderationList = document.getElementById('moderation-list');
-
-let currentLang = 'en';
-const userLang = navigator.language || navigator.userLanguage || '';
-if (userLang.toLowerCase().includes('ko')) {
-    currentLang = 'ko';
-    document.body.setAttribute('data-lang', 'ko');
-} else if (userLang.toLowerCase().includes('ja')) {
-    currentLang = 'ja';
-    document.body.setAttribute('data-lang', 'ja');
-}
-const langEnBtn = document.getElementById('lang-en');
-const langKoBtn = document.getElementById('lang-ko');
-const langJpBtn = document.getElementById('lang-jp');
-
-// Sync button states on load
-if (langEnBtn && langKoBtn && langJpBtn) {
-    langEnBtn.classList.remove('active');
-    langKoBtn.classList.remove('active');
-    langJpBtn.classList.remove('active');
-    if (currentLang === 'ko') langKoBtn.classList.add('active');
-    else if (currentLang === 'ja') langJpBtn.classList.add('active');
-    else langEnBtn.classList.add('active');
+let db = null;
+try {
+  const app = initializeApp(firebaseConfig);
+  db = getFirestore(app);
+  try { getAnalytics(app); } catch (e) { /* analytics unavailable */ }
+} catch (e) {
+  console.warn("[todac] firebase init failed", e);
 }
 
-const placeholderPrompts = {
-    en: [
-        "What are you thinking right now?",
-        "Did anything fun happen today?",
-        "Leave a random note about literally anything.",
-        "What do you want to eat right now?",
-        "Just doodle whatever comes to mind."
-    ],
-    ko: [
-        "지금 머릿속에 떠오르는 생각은 뭐예요?",
-        "오늘 하루 중 가장 재밌었던 일은?",
-        "아무 이유 없이 그냥 흔적을 남겨보세요.",
-        "지금 제일 먹고 싶은 음식이 뭐예요?",
-        "생각나는 대로 아무거나 끄적여보세요."
-    ],
-    ja: [
-        "今何を考えていますか？",
-        "今日何か面白いことあった？",
-        "ただ理由もなく、メモを残してみてください。",
-        "今一番食べたいものは何ですか？",
-        "思い浮かんだことをそのまま書いてみてください。"
-    ]
+// Firestore 규칙상 새 컬렉션(todac_votes 등)은 막혀 있어(403), todac.me가 이미 쓰는
+// `secrets` 컬렉션 안에 kind로 구분되는 문서를 함께 둔다.
+//  - 비밀 메모: 기존 그대로 (kind 없음 또는 kind:'secret')
+//  - 1F 신빙성 투표 집계: secrets/todac_votes_YYYY-MM-DD  (kind:'todac_votes', createdAt 없음)
+//  - 1F 한 줄 평: kind:'todac_comment'
+// 목록 쿼리가 createdAt 기준이라 투표 문서는 섞이지 않고, 한 줄 평은 kind로 걸러낸다.
+const VOTE_DOC_PREFIX = "todac_votes_";
+const TAG_LIST = ["회사뒷담", "업계카더라", "연애비밀", "아무말"];
+const CAT_OF_TAG = { "회사뒷담": "Company", "업계카더라": "Society", "연애비밀": "Personal", "아무말": "Personal" };
+const FEED_PAGE = 24;
+const NOTES_LIMIT = 300;
+
+const LS_KEYS = {
+  myVotes: "todac_my_votes_v1",
+  localVotes: "todac_local_votes_v1",
+  localComments: "todac_local_comments_v1",
+  myReacts: "todac_my_reacts_v1",
+  localReacts: "todac_local_reacts_v1",
+  lastComment: "todac_last_comment_v1",
+  lastSecret: "todac_last_secret_v1"
 };
 
-function updateLanguageUI() {
-    // Dropdowns
-    if (currentLang === 'ko') {
-        recipientSelect.options[0].text = "누군가에게";
-        recipientSelect.options[1].text = "당신에게";
-        categorySelect.options[0].text = "개인";
-        categorySelect.options[1].text = "사회";
-        categorySelect.options[2].text = "회사";
-    } else if (currentLang === 'ja') {
-        recipientSelect.options[0].text = "誰かへ";
-        recipientSelect.options[1].text = "あなたへ";
-        categorySelect.options[0].text = "個人";
-        categorySelect.options[1].text = "社会";
-        categorySelect.options[2].text = "会社";
-    } else {
-        recipientSelect.options[0].text = "To someone";
-        recipientSelect.options[1].text = "To you";
-        categorySelect.options[0].text = "Personal";
-        categorySelect.options[1].text = "Society";
-        categorySelect.options[2].text = "Company";
-    }
-    
-    // Placeholder
-    if (currentLang === 'ko') {
-        secretInput.placeholder = `아무 얘기나 끄적여보세요...`;
-        authorSearch.placeholder = '검색하기';
-        authorInput.placeholder = '내가';
-    } else if (currentLang === 'ja') {
-        secretInput.placeholder = `何でも気軽に書いてみてください...`;
-        authorSearch.placeholder = '検索';
-        authorInput.placeholder = '私';
-    } else {
-        secretInput.placeholder = `Jot down whatever is on your mind...`;
-        authorSearch.placeholder = 'Search';
-        authorInput.placeholder = 'SB';
-    }
-    // Clear any hardcoded default text to reveal the gray placeholder
-    if (authorInput.value === '누군가' || authorInput.value === '누구가' || authorInput.value === '내가' || authorInput.value === '私' || authorInput.value === 'SB' || authorInput.value === '익명') {
-        authorInput.value = '';
-    }
+function readLS(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const val = JSON.parse(raw);
+    return val == null ? fallback : val;
+  } catch (e) { return fallback; }
+}
+function writeLS(key, val) {
+  try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* storage full/blocked */ }
 }
 
-if (langEnBtn && langKoBtn && langJpBtn) {
-    langEnBtn.addEventListener('click', () => {
-        currentLang = 'en';
-        document.body.setAttribute('data-lang', 'en');
-        langEnBtn.classList.add('active');
-        langKoBtn.classList.remove('active');
-        langJpBtn.classList.remove('active');
-        updateLanguageUI();
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+function escHTML(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function pad2(n) { return String(n).padStart(2, "0"); }
+
+function kstDateStr(ms = Date.now()) {
+  const d = new Date(ms + 9 * 3600 * 1000);
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+}
+
+function fmtRelative(ms) {
+  if (!ms) return "방금 전";
+  const diff = Date.now() - ms;
+  if (diff < 0 || diff < 60000) return "방금 전";
+  if (diff < 3600000) return `${Math.floor(diff / 60000)}분 전`;
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)}시간 전`;
+  if (diff < 7 * 86400000) return `${Math.floor(diff / 86400000)}일 전`;
+  const d = new Date(ms);
+  return `${d.getFullYear()}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}`;
+}
+
+function fmtDateKr(dateStr) {
+  const [y, m, d] = String(dateStr || kstDateStr()).split("-").map(Number);
+  if (!y || !m || !d) return dateStr || "";
+  const wd = "일월화수목금토"[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${y}.${pad2(m)}.${pad2(d)} (${wd})`;
+}
+
+/* ---------------- state ---------------- */
+const state = {
+  floor: "1f",
+  isMoving: false,
+  briefing: null,
+  briefingError: false,
+
+  fbVotes: {},
+  fbVotesLive: false,
+  votesAttached: false,
+  localVotes: readLS(LS_KEYS.localVotes, {}),
+  myVotes: readLS(LS_KEYS.myVotes, {}),
+
+  secrets: [],
+  notesSig: "",
+  renderedIds: new Set(),
+  fbNotesLive: false,
+
+  comments: [],                    // Firestore에서 온 한 줄 평
+  localComments: readLS(LS_KEYS.localComments, []),
+
+  myReacts: readLS(LS_KEYS.myReacts, {}),
+  localReacts: readLS(LS_KEYS.localReacts, {}),
+
+  revealed: new Set(),
+  openComments: new Set(),
+  filter: "all",
+  feedLimit: FEED_PAGE
+};
+
+/* ---------------- DOM refs ---------------- */
+let gridEl, tickerTrackEl, feedEl, feedEmptyEl, feedMoreEl;
+let toastTimer = null;
+
+function toast(msg) {
+  const el = $("#toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+}
+
+/* =====================================================================
+   엘리베이터 층 전환
+   ===================================================================== */
+function applyFloor(floor, { animateSection = true } = {}) {
+  state.floor = floor;
+  document.body.dataset.floor = floor;
+
+  const led = $("#floor-led");
+  const arrow = $("#lift-arrow");
+  if (led) led.textContent = floor === "1f" ? "1F" : "B1";
+  if (arrow) arrow.textContent = floor === "1f" ? "▲" : "▼";
+
+  const sec1 = $("#floor-1f");
+  const secB = $("#floor-b1");
+  if (sec1) sec1.hidden = floor !== "1f";
+  if (secB) secB.hidden = floor !== "b1";
+
+  $$(".floor-btn").forEach((b) => {
+    const on = b.dataset.floor === floor;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+
+  const activeSec = floor === "1f" ? sec1 : secB;
+  if (activeSec && animateSection) {
+    activeSec.classList.remove("enter");
+    void activeSec.offsetWidth;
+    activeSec.classList.add("enter");
+  }
+
+  try {
+    if (floor === "b1") history.replaceState(null, "", "#b1");
+    else history.replaceState(null, "", location.pathname + location.search);
+  } catch (e) { /* file:// 등 */ }
+}
+
+function rideTo(floor) {
+  if (floor === state.floor || state.isMoving) return;
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced) {
+    applyFloor(floor);
+    window.scrollTo(0, 0);
+    return;
+  }
+  state.isMoving = true;
+
+  const doors = $("#lift-doors");
+  const sign = $("#door-sign");
+  const panel = $("#lift-panel");
+  if (sign) sign.textContent = floor === "b1" ? "▼ B1" : "▲ 1F";
+  if (panel) panel.classList.add("moving");
+
+  if (doors) {
+    doors.classList.remove("riding");
+    void doors.offsetWidth;
+    doors.classList.add("riding");
+  }
+
+  // 문이 닫힌 순간(약 0.47s)에 층을 바꾼다
+  window.setTimeout(() => {
+    applyFloor(floor);
+    window.scrollTo(0, 0);
+  }, 470);
+  window.setTimeout(() => {
+    if (doors) doors.classList.remove("riding");
+    if (panel) panel.classList.remove("moving");
+    state.isMoving = false;
+  }, 1020);
+}
+
+/* =====================================================================
+   1F — 오늘의 찌라시 로비
+   ===================================================================== */
+function renderSkeletons() {
+  if (!gridEl) return;
+  gridEl.innerHTML = Array.from({ length: 4 }).map(() => '<div class="brief-skeleton" aria-hidden="true"></div>').join("");
+}
+
+async function loadBriefing() {
+  renderSkeletons();
+  try {
+    const res = await fetch("data/daily-briefing.json", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if (!data || !Array.isArray(data.cards) || data.cards.length === 0) throw new Error("empty briefing");
+    state.briefing = data;
+    state.briefingError = false;
+    applyBriefing();
+  } catch (err) {
+    console.warn("[todac] briefing load failed", err);
+    state.briefingError = true;
+    showBriefingError();
+  }
+}
+
+function showBriefingError() {
+  if (!gridEl) return;
+  gridEl.innerHTML = `
+    <div class="brief-error">
+      <p>오늘의 찌라시를 불러오지 못했어요.<br>연결을 확인하고 다시 시도해 주세요.</p>
+      <button type="button" class="brief-retry" id="brief-retry">다시 불러오기</button>
+    </div>`;
+  const intro = $("#briefing-intro");
+  if (intro) intro.textContent = "오늘의 이슈를 불러오는 데 실패했어요.";
+}
+
+function applyBriefing() {
+  const b = state.briefing;
+  const dateEl = $("#briefing-date");
+  const edEl = $("#briefing-edition");
+  const introEl = $("#briefing-intro");
+  if (dateEl) dateEl.textContent = fmtDateKr(b.date);
+  if (edEl && b.edition) {
+    const parts = String(b.edition).trim().split(/\s+/);
+    edEl.textContent = parts[parts.length - 1] || b.edition;
+  }
+  if (introEl) introEl.textContent = b.intro || "오늘의 이슈를 한눈에 훑어보세요.";
+  renderTicker();
+  renderBriefing();
+  // 이미 열려 있던 댓글/게이지 상태 반영
+  updateAllGauges();
+  renderAllComments();
+}
+
+function renderTicker() {
+  if (!tickerTrackEl || !state.briefing) return;
+  const items = Array.isArray(state.briefing.ticker) ? state.briefing.ticker.filter(Boolean) : [];
+  if (items.length === 0) {
+    tickerTrackEl.innerHTML = '<span class="ticker-item">오늘의 찌라시가 곧 올라옵니다</span>';
+    return;
+  }
+  const one = items.map((t) => `<span class="ticker-item">${escHTML(t)}</span>`).join("");
+  // 끊김 없는 루프를 위해 두 번 반복
+  tickerTrackEl.innerHTML = one + one;
+  const totalLen = items.join(" ").length;
+  const dur = Math.min(90, Math.max(24, Math.round(totalLen * 0.32)));
+  tickerTrackEl.style.animationDuration = dur + "s";
+}
+
+function renderBriefing() {
+  if (!gridEl || !state.briefing) return;
+  const cards = state.briefing.cards;
+  gridEl.innerHTML = cards.map((c) => {
+    const id = escHTML(c.id);
+    const tone = escHTML(c.tone || "tech");
+    const summary = (c.summary || []).map((line) => `<li>${escHTML(line)}</li>`).join("");
+    const tags = (c.tags || []).map((t) => `<span>#${escHTML(String(t).replace(/^#/, ""))}</span>`).join("");
+    const src = c.source && c.source.url
+      ? `<a href="${escHTML(c.source.url)}" target="_blank" rel="noopener noreferrer">${escHTML(c.source.name || "출처")}</a>${c.source.date ? " · " + escHTML(c.source.date) : ""}`
+      : (c.source ? escHTML(c.source.name || "") : "");
+    const isRumour = /루머|카더라/.test(c.category || "");
+    return `
+    <article class="brief-card tone-${tone}" data-card="${id}">
+      <div class="brief-top">
+        <span class="cat-badge">${escHTML(c.category || "이슈")}</span>
+        ${isRumour ? '<span class="rumour-flag">카더라 · 확인 중</span>' : ""}
+      </div>
+      <h2 class="brief-title">${escHTML(c.title)}</h2>
+      <ul class="brief-summary">${summary}</ul>
+      <div class="brief-tags">${tags}</div>
+      <div class="brief-source">출처 ${src}</div>
+
+      <div class="credibility">
+        <div class="cred-head">
+          <span class="cred-head-title">📊 신빙성 게이지</span>
+          <span class="cred-votes">아직 판정 없음</span>
+        </div>
+        <div class="cred-bar empty" role="img" aria-label="진짜일 듯 대 카더라 비율">
+          <div class="cred-o"></div>
+          <div class="cred-x"></div>
+        </div>
+        <div class="cred-labels">
+          <span class="lbl-o">⭕ 진짜일 듯 <b>—%</b></span>
+          <span class="lbl-x">❌ 카더라 <b>—%</b></span>
+        </div>
+        <div class="cred-buttons">
+          <button type="button" class="vote-btn vote-o" data-vote="o" aria-label="진짜일 듯에 투표">⭕ 진짜일 듯</button>
+          <button type="button" class="vote-btn vote-x" data-vote="x" aria-label="카더라에 투표">❌ 카더라</button>
+        </div>
+      </div>
+
+      <div class="comments">
+        <button type="button" class="comments-toggle" aria-expanded="false">
+          <span>💬 익명 한 줄 평</span>
+          <span class="c-count">0</span>
+          <span class="c-arrow">▾</span>
+        </button>
+        <div class="comments-body" hidden>
+          <form class="comment-form" autocomplete="off">
+            <input type="text" maxlength="80" placeholder="한 줄 평을 남겨보세요 (익명, 최대 80자)" aria-label="한 줄 평 입력">
+            <button type="submit">등록</button>
+          </form>
+          <ul class="comment-list"></ul>
+        </div>
+      </div>
+    </article>`;
+  }).join("");
+
+  cards.forEach((c) => { updateGauge(c.id); });
+  renderAllComments();
+}
+
+function getCounts(cardId) {
+  const src = state.fbVotesLive ? state.fbVotes : state.localVotes;
+  const c = src[cardId] || {};
+  return { o: Number(c.o) || 0, x: Number(c.x) || 0 };
+}
+
+function adjustLocalCountMap(cardId, choice, delta) {
+  const map = state.fbVotesLive ? state.fbVotes : state.localVotes;
+  map[cardId] = map[cardId] || { o: 0, x: 0 };
+  map[cardId][choice] = Math.max(0, (Number(map[cardId][choice]) || 0) + delta);
+}
+
+function updateGauge(cardId) {
+  if (!gridEl) return;
+  const el = gridEl.querySelector(`.brief-card[data-card="${CSS.escape(cardId)}"]`);
+  if (!el) return;
+  const { o, x } = getCounts(cardId);
+  const total = o + x;
+  const bar = el.querySelector(".cred-bar");
+  const oBar = el.querySelector(".cred-o");
+  const xBar = el.querySelector(".cred-x");
+  const oPctEl = el.querySelector(".lbl-o b");
+  const xPctEl = el.querySelector(".lbl-x b");
+  const votesEl = el.querySelector(".cred-votes");
+  const my = state.myVotes[cardId];
+
+  if (!bar) return;
+  if (total === 0) {
+    bar.classList.add("empty");
+    oBar.style.width = "0%";
+    xBar.style.width = "0%";
+    oPctEl.textContent = "—%";
+    xPctEl.textContent = "—%";
+    votesEl.textContent = "아직 판정 없음 · 첫 판정을 남겨보세요";
+  } else {
+    const oPct = Math.round((o / total) * 100);
+    const xPct = 100 - oPct;
+    bar.classList.remove("empty");
+    oBar.style.width = oPct + "%";
+    xBar.style.width = xPct + "%";
+    oPctEl.textContent = oPct + "%";
+    xPctEl.textContent = xPct + "%";
+    votesEl.textContent = `익명 판정 ${total}표`;
+  }
+  el.querySelectorAll(".vote-btn").forEach((b) => {
+    const on = b.dataset.vote === my;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
+function updateAllGauges() {
+  if (!gridEl) return;
+  $$(".brief-card", gridEl).forEach((el) => updateGauge(el.dataset.card));
+}
+
+function votesDocId() {
+  return VOTE_DOC_PREFIX + ((state.briefing && state.briefing.date) || kstDateStr());
+}
+
+function attachVotesListener() {
+  if (!db || state.votesAttached) return;
+  state.votesAttached = true;
+  const ref = doc(db, "secrets", votesDocId());
+  onSnapshot(ref, (snap) => {
+    state.fbVotesLive = true;
+    const map = {};
+    if (snap.exists()) {
+      const d = snap.data() || {};
+      Object.keys(d).forEach((k) => {
+        const m = /^([ox])_(.+)$/.exec(k);
+        if (!m) return;
+        const id = m[2];
+        map[id] = map[id] || { o: 0, x: 0 };
+        map[id][m[1]] = Number(d[k]) || 0;
+      });
+    }
+    state.fbVotes = map;
+    updateAllGauges();
+  }, (err) => {
+    console.warn("[todac] votes listener failed", err);
+    state.fbVotesLive = false;
+    updateAllGauges();
+  });
+}
+
+async function castVote(cardId, choice) {
+  if (choice !== "o" && choice !== "x") return;
+  const prev = state.myVotes[cardId] || null;
+  if (prev === choice) return;
+
+  state.myVotes[cardId] = choice;
+  writeLS(LS_KEYS.myVotes, state.myVotes);
+
+  if (prev) adjustLocalCountMap(cardId, prev, -1);
+  adjustLocalCountMap(cardId, choice, 1);
+
+  // Firestore에 연결돼 있지 않거나 이미 실패한 경우: 로컬 카운트로 유지
+  if (!db || !state.fbVotesLive) {
+    // fbVotesLive 전 첫 클릭: fb가 살아 있으면 낙관적 fbVotes에 반영되도록 fbVotes에 기록
+    if (db && !state.fbVotesLive) {
+      // 아직 스냅샷을 못 받은 상태 — 일단 로컬에 저장하고, fb 스냅샷 오면 그 값 기준으로 덮어쓴다
+      state.localVotes[cardId] = state.localVotes[cardId] || { o: 0, x: 0 };
+    }
+    writeLS(LS_KEYS.localVotes, state.localVotes);
+    updateGauge(cardId);
+    if (!db) return;
+  }
+
+  if (!db) { updateGauge(cardId); return; }
+
+  updateGauge(cardId);
+  try {
+    const payload = {
+      kind: "todac_votes",
+      date: (state.briefing && state.briefing.date) || kstDateStr(),
+      updatedAt: serverTimestamp()
+    };
+    payload[`${choice}_${cardId}`] = increment(1);
+    if (prev && prev !== choice) payload[`${prev}_${cardId}`] = increment(-1);
+    await setDoc(doc(db, "secrets", votesDocId()), payload, { merge: true });
+  } catch (e) {
+    console.warn("[todac] vote sync failed — local fallback", e);
+    // 서버 저장 실패: 낙관적으로 반영했던 fbVotes 값을 로컬에 옮긴다
+    if (state.fbVotesLive) {
+      state.localVotes[cardId] = Object.assign({ o: 0, x: 0 }, state.fbVotes[cardId] || {});
+    }
+    state.fbVotesLive = false;
+    writeLS(LS_KEYS.localVotes, state.localVotes);
+    updateGauge(cardId);
+  }
+}
+
+/* ---------------- 1F 익명 한 줄 평 ---------------- */
+function allCommentsFor(cardId) {
+  const merged = state.comments.concat(state.localComments || []);
+  return merged
+    .filter((c) => c.cardId === cardId)
+    .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+}
+
+function renderCommentsFor(cardId) {
+  if (!gridEl) return;
+  const cardEl = gridEl.querySelector(`.brief-card[data-card="${CSS.escape(cardId)}"]`);
+  if (!cardEl) return;
+  const list = cardEl.querySelector(".comment-list");
+  const countEl = cardEl.querySelector(".c-count");
+  const items = allCommentsFor(cardId);
+  if (countEl) countEl.textContent = String(items.length);
+  if (!list) return;
+  if (items.length === 0) {
+    list.innerHTML = '<li class="comment-empty">아직 한 줄 평이 없어요. 첫 평을 남겨보세요.</li>';
+    return;
+  }
+  list.innerHTML = items.map((c) => `
+    <li>
+      <span class="comment-meta">익명${c.local ? " · 이 기기" : ""} · ${escHTML(fmtRelative(c.createdAtMs))}</span>
+      ${escHTML(c.text)}
+    </li>`).join("");
+}
+
+function renderAllComments() {
+  if (!gridEl || !state.briefing) return;
+  state.briefing.cards.forEach((c) => renderCommentsFor(c.id));
+}
+
+function toggleComments(cardEl) {
+  const toggle = cardEl.querySelector(".comments-toggle");
+  const body = cardEl.querySelector(".comments-body");
+  if (!toggle || !body) return;
+  const open = !body.hidden;
+  body.hidden = open;
+  toggle.setAttribute("aria-expanded", open ? "false" : "true");
+  const id = cardEl.dataset.card;
+  if (open) state.openComments.delete(id);
+  else {
+    state.openComments.add(id);
+    renderCommentsFor(id);
+    const input = body.querySelector("input");
+    if (input && window.matchMedia("(pointer: fine)").matches) input.focus({ preventScroll: true });
+  }
+}
+
+async function submitComment(cardId, rawText, inputEl) {
+  const text = rawText.replace(/\s+/g, " ").trim();
+  if (!text) { toast("한 줄 평을 입력해 주세요"); if (inputEl) inputEl.focus(); return; }
+  if (text.length > 80) { toast("80자 이내로 적어주세요"); return; }
+  if (/https?:\/\/|www\./i.test(text)) { toast("링크는 올릴 수 없어요"); return; }
+
+  const last = readLS(LS_KEYS.lastComment, null);
+  if (last && last.text === text && Date.now() - last.at < 20000) {
+    toast("방금 남긴 평과 같아요");
+    return;
+  }
+  writeLS(LS_KEYS.lastComment, { text, at: Date.now() });
+
+  const dateStr = (state.briefing && state.briefing.date) || kstDateStr();
+  if (inputEl) inputEl.value = "";
+  if (inputEl) inputEl.blur();
+
+  if (db) {
+    try {
+      await addDoc(collection(db, "secrets"), {
+        kind: "todac_comment",
+        cardId,
+        date: dateStr,
+        text,
+        createdAt: serverTimestamp()
+      });
+      toast("💬 한 줄 평을 남겼어요");
+      return;
+    } catch (e) {
+      console.warn("[todac] comment save failed — local fallback", e);
+    }
+  }
+  // 로컬 폴백
+  state.localComments = state.localComments || [];
+  state.localComments.push({ id: "local_" + Date.now(), cardId, text, createdAtMs: Date.now(), local: true });
+  writeLS(LS_KEYS.localComments, state.localComments);
+  renderCommentsFor(cardId);
+  toast("💬 이 기기에 한 줄 평을 저장했어요");
+}
+
+/* =====================================================================
+   B1 — 비밀 익명 라운지
+   ===================================================================== */
+function attachSecretsListener() {
+  if (!db) { renderFeed(); return; }
+  const q = query(collection(db, "secrets"), orderBy("createdAt", "desc"), limit(NOTES_LIMIT));
+  onSnapshot(q, (snap) => {
+    state.fbNotesLive = true;
+    const notes = [];
+    const comments = [];
+    snap.forEach((ds) => {
+      const d = ds.data() || {};
+      if (d.kind === "todac_comment") {
+        if (!d.cardId || !d.text) return;
+        comments.push({
+          id: ds.id,
+          cardId: d.cardId,
+          text: String(d.text),
+          createdAtMs: d.createdAt && typeof d.createdAt.toDate === "function" ? d.createdAt.toDate().getTime() : Date.now(),
+          local: false
+        });
+        return;
+      }
+      if (typeof d.kind === "string" && d.kind.indexOf("todac_votes") === 0) return;
+      if (!d.text) return;
+      const react = d.reactions || {};
+      notes.push({
+        id: ds.id,
+        text: String(d.text),
+        category: d.category || "",
+        recipient: d.recipient || "",
+        adult: d.adult === true,
+        bTag: d.bTag || "",
+        tag: d.tag || "",
+        masked: d.masked === true,
+        createdAtMs: d.createdAt && typeof d.createdAt.toDate === "function" ? d.createdAt.toDate().getTime() : Date.now(),
+        reactions: {
+          todac: Number(react.todac) || 0,
+          agree: Number(react.agree) || 0,
+          secret: Number(react.secret) || 0
+        }
+      });
     });
-    
-    langKoBtn.addEventListener('click', () => {
-        currentLang = 'ko';
-        document.body.setAttribute('data-lang', 'ko');
-        langKoBtn.classList.add('active');
-        langEnBtn.classList.remove('active');
-        langJpBtn.classList.remove('active');
-        updateLanguageUI();
+
+    state.secrets = notes;
+    state.comments = comments;
+
+    const sig = notes.length + "|" + notes.map((n) => `${n.id},${n.createdAtMs},${n.reactions.todac},${n.reactions.agree},${n.reactions.secret}`).join(";");
+    if (sig !== state.notesSig) {
+      state.notesSig = sig;
+      renderFeed();
+    }
+    updateSecretCounter();
+    renderAllComments();
+  }, (err) => {
+    console.warn("[todac] secrets listener failed", err);
+    state.fbNotesLive = false;
+    renderFeed();
+  });
+}
+
+function effectiveTag(note) {
+  if (TAG_LIST.includes(note.bTag)) return note.bTag;
+  const raw = `${note.tag || ""} ${note.category || ""}`;
+  if (/회사|뒷담|Company/i.test(raw)) return "회사뒷담";
+  if (/업계|Society/i.test(raw)) return "업계카더라";
+  if (/연애|사랑|썸/.test(raw)) return "연애비밀";
+  return "아무말";
+}
+
+function updateSecretCounter() {
+  const el = $("#secret-counter");
+  if (el) el.textContent = String(state.secrets.length);
+}
+
+function getMyReacts(noteId) {
+  return state.myReacts[noteId] || {};
+}
+
+function renderFeed() {
+  if (!feedEl) return;
+  const notes = state.secrets
+    .filter((n) => !n.adult)
+    .filter((n) => state.filter === "all" || effectiveTag(n) === state.filter)
+    .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+
+  if (notes.length === 0) {
+    feedEl.innerHTML = "";
+    if (feedEmptyEl) feedEmptyEl.hidden = false;
+    if (feedMoreEl) feedMoreEl.hidden = true;
+    state.renderedIds = new Set();
+    return;
+  }
+  if (feedEmptyEl) feedEmptyEl.hidden = true;
+
+  const visible = notes.slice(0, state.feedLimit);
+  const nextRendered = new Set(visible.map((n) => n.id));
+
+  feedEl.innerHTML = visible.map((n) => {
+    const id = escHTML(n.id);
+    const tag = effectiveTag(n);
+    const mine = getMyReacts(n.id);
+    const isNew = !state.renderedIds.has(n.id);
+    const revealed = state.revealed.has(n.id);
+    const cls = `secret-card${n.masked ? " masked" : ""}${revealed ? " revealed" : ""}${isNew ? " new" : ""}`;
+    const mask = n.masked ? `
+      <button type="button" class="mask-overlay" aria-label="마스킹을 벗겨서 비밀 보기">
+        <span class="mask-blocks" aria-hidden="true">████████████</span>
+        <span class="mask-hint">🤫 터치하면 스르르 벗겨져요</span>
+      </button>` : "";
+    const reactBtn = (key, icon, label) => `
+      <button type="button" class="react-btn${mine[key] ? " active" : ""}" data-key="${key}" aria-pressed="${mine[key] ? "true" : "false"}">
+        ${icon} ${label} <b class="r-count">${n.reactions[key] || 0}</b>
+      </button>`;
+    return `
+    <article class="${cls}" data-id="${id}" data-tag="${escHTML(tag)}">
+      <div class="secret-head">
+        <span class="secret-tag">#${escHTML(tag)}</span>
+        <span class="secret-time">${escHTML(fmtRelative(n.createdAtMs))}</span>
+      </div>
+      <div class="secret-body">
+        <p class="secret-text">${escHTML(n.text)}</p>
+        ${mask}
+      </div>
+      <div class="secret-actions">
+        ${reactBtn("todac", "🫂", "토닥")}
+        ${reactBtn("agree", "🔥", "인정")}
+        ${reactBtn("secret", "🤫", "비밀")}
+      </div>
+    </article>`;
+  }).join("");
+
+  state.renderedIds = nextRendered;
+  if (feedMoreEl) feedMoreEl.hidden = notes.length <= state.feedLimit;
+}
+
+function refreshReactionUI(noteId) {
+  if (!feedEl) return;
+  const note = state.secrets.find((n) => n.id === noteId);
+  const cardEl = feedEl.querySelector(`.secret-card[data-id="${CSS.escape(noteId)}"]`);
+  if (!note || !cardEl) return;
+  const mine = getMyReacts(noteId);
+  cardEl.querySelectorAll(".react-btn").forEach((btn) => {
+    const key = btn.dataset.key;
+    const on = !!mine[key];
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    const cnt = btn.querySelector(".r-count");
+    if (cnt) cnt.textContent = String(note.reactions[key] || 0);
+  });
+}
+
+// 로컬 폴백 값 병합 (Firestore 반영 전·실패 시)
+function getReactionCount(note, key) {
+  const base = note.reactions[key] || 0;
+  if (state.fbNotesLive) return base;
+  const local = state.localReacts[note.id] && state.localReacts[note.id][key];
+  return local != null ? local : base;
+}
+
+async function toggleReaction(noteId, key) {
+  if (!["todac", "agree", "secret"].includes(key)) return;
+  const note = state.secrets.find((n) => n.id === noteId);
+  if (!note) return;
+
+  const mine = state.myReacts[noteId] || (state.myReacts[noteId] = {});
+  const wasActive = !!mine[key];
+  const cur = note.reactions[key] || 0;
+  let delta = wasActive ? -1 : 1;
+  if (wasActive && cur <= 0) delta = 0;
+
+  if (wasActive) delete mine[key];
+  else mine[key] = true;
+  writeLS(LS_KEYS.myReacts, state.myReacts);
+
+  note.reactions[key] = Math.max(0, cur + delta);
+  refreshReactionUI(noteId);
+
+  if (delta === 0) return;
+
+  if (db && state.fbNotesLive) {
+    try {
+      await updateDoc(doc(db, "secrets", noteId), { [`reactions.${key}`]: increment(delta) });
+      return;
+    } catch (e) {
+      console.warn("[todac] reaction sync failed — local fallback", e);
+    }
+  }
+  // 로컬 폴백
+  state.localReacts[noteId] = state.localReacts[noteId] || {};
+  state.localReacts[noteId][key] = Math.max(0, cur + delta);
+  writeLS(LS_KEYS.localReacts, state.localReacts);
+}
+
+/* ---------------- B1 비밀 작성 폼 ---------------- */
+const ADULT_WORDS = [
+  "섹스", "야동", "자위", "조건만남", "음란", "성관계", "오르가즘", "페티쉬", "모텔",
+  "신음", "정액", "삽입", "보지", "고추", "자지", "성기", "클리토리스", "지스팟", "처녀막",
+  "sex", "porn", "nude", "fuck"
+];
+const VIOLENT_WORDS = ["살인", "강간", "살해", "성폭행", "토막", "암살", "납치", "시체", "rape", "murder"];
+const SPAM_WORDS = ["바카라", "카지노", "토토", "사다리", "대출", "도박", "스포츠토토", "http://", "https://", "www."];
+
+function bindSecretForm() {
+  const form = $("#secret-form");
+  const input = $("#secret-input");
+  const maskChk = $("#mask-toggle");
+  const submitBtn = $("#submit-btn");
+  if (!form || !input || !submitBtn) return;
+
+  input.addEventListener("input", () => {
+    const lines = input.value.split("\n");
+    if (lines.length > 5) input.value = lines.slice(0, 5).join("\n");
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = input.value.replace(/\r/g, "").trim();
+    const bTag = (form.querySelector('input[name="btag"]:checked') || {}).value || "아무말";
+
+    if (!text) {
+      toast("비밀 내용을 적어주세요");
+      input.focus();
+      return;
+    }
+    const lower = text.toLowerCase();
+    if (ADULT_WORDS.some((w) => lower.includes(w))) {
+      toast("선정적인 표현이 들어간 비밀은 남길 수 없어요");
+      return;
+    }
+    if (VIOLENT_WORDS.some((w) => lower.includes(w))) {
+      toast("범죄 관련 표현이 들어간 비밀은 남길 수 없어요");
+      return;
+    }
+    if (SPAM_WORDS.some((w) => lower.includes(w))) {
+      toast("광고·스팸·링크가 들어간 비밀은 남길 수 없어요");
+      return;
+    }
+    const last = readLS(LS_KEYS.lastSecret, null);
+    if (last && last.text === lower && Date.now() - last.at < 60000) {
+      toast("방금 남긴 비밀과 똑같아요");
+      return;
+    }
+    if (state.secrets.some((s) => s.text.trim().toLowerCase() === lower)) {
+      toast("이미 누군가 남긴 비밀과 똑같아요");
+      return;
+    }
+    if (!db) {
+      toast("지금은 저장 서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요");
+      return;
+    }
+
+    const masked = !!(maskChk && maskChk.checked);
+    submitBtn.disabled = true;
+    const oldLabel = submitBtn.textContent;
+    submitBtn.textContent = "남기는 중…";
+
+    try {
+      await addDoc(collection(db, "secrets"), {
+        text,
+        bTag,
+        tag: bTag,
+        masked,
+        category: CAT_OF_TAG[bTag] || "Personal",
+        recipient: "To someone",
+        adult: false,
+        author: "익명",
+        createdAt: serverTimestamp()
+      });
+      writeLS(LS_KEYS.lastSecret, { text: lower, at: Date.now() });
+      input.value = "";
+      if (maskChk) maskChk.checked = false;
+      // 새 비밀이 보이도록 전체 필터로 전환
+      setFilter("all");
+      state.feedLimit = FEED_PAGE;
+      updateSecretCounter();
+      toast("🤫 비밀 메모를 남겼어요");
+    } catch (err) {
+      console.warn("[todac] secret save failed", err);
+      toast("저장에 실패했어요. 잠시 후 다시 시도해 주세요");
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = oldLabel;
+    }
+  });
+}
+
+function setFilter(filter) {
+  state.filter = filter;
+  state.feedLimit = FEED_PAGE;
+  $$(".filter-btn").forEach((b) => b.classList.toggle("active", b.dataset.filter === filter));
+  renderFeed();
+}
+
+/* ---------------- B1 자정 소각 타이머 ---------------- */
+function startBurnTimer() {
+  const el = $("#burn-countdown");
+  const wrap = $("#burn-timer");
+  if (!el) return;
+  const tick = () => {
+    const now = new Date(Date.now() + 9 * 3600 * 1000);
+    const h = now.getUTCHours();
+    const m = now.getUTCMinutes();
+    const s = now.getUTCSeconds();
+    const rem = 86400 - (h * 3600 + m * 60 + s);
+    const hh = pad2(Math.floor(rem / 3600));
+    const mm = pad2(Math.floor((rem % 3600) / 60));
+    const ss = pad2(rem % 60);
+    el.textContent = `${hh}:${mm}:${ss}`;
+    if (wrap) wrap.classList.toggle("urgent", rem <= 3600);
+  };
+  tick();
+  window.setInterval(tick, 1000);
+}
+
+/* =====================================================================
+   이벤트 연결 & 초기화
+   ===================================================================== */
+function bindEvents() {
+  // 층 이동 버튼
+  $$(".floor-btn").forEach((b) => {
+    b.addEventListener("click", () => rideTo(b.dataset.floor));
+  });
+  window.addEventListener("hashchange", () => {
+    const target = location.hash === "#b1" ? "b1" : "1f";
+    if (!state.isMoving && target !== state.floor) applyFloor(target);
+  });
+
+  // 1F 카드: 투표 / 댓글 토글 (위임)
+  if (gridEl) {
+    gridEl.addEventListener("click", (e) => {
+      const toggle = e.target.closest(".comments-toggle");
+      if (toggle) {
+        const cardEl = toggle.closest(".brief-card");
+        if (cardEl) toggleComments(cardEl);
+        return;
+      }
+      const voteBtn = e.target.closest(".vote-btn");
+      if (voteBtn) {
+        const cardEl = voteBtn.closest(".brief-card");
+        if (cardEl) castVote(cardEl.dataset.card, voteBtn.dataset.vote);
+        return;
+      }
+      if (e.target.closest("#brief-retry")) {
+        loadBriefing().finally(() => attachVotesListener());
+      }
     });
-    
-    langJpBtn.addEventListener('click', () => {
-        currentLang = 'ja';
-        document.body.setAttribute('data-lang', 'ja');
-        langJpBtn.classList.add('active');
-        langEnBtn.classList.remove('active');
-        langKoBtn.classList.remove('active');
-        updateLanguageUI();
+    gridEl.addEventListener("submit", (e) => {
+      const form = e.target.closest(".comment-form");
+      if (!form) return;
+      e.preventDefault();
+      const cardEl = form.closest(".brief-card");
+      const input = form.querySelector("input");
+      if (cardEl && input) submitComment(cardEl.dataset.card, input.value, input);
     });
+  }
+
+  // B1 피드: 마스킹 벗기기 / 리액션 (위임)
+  if (feedEl) {
+    feedEl.addEventListener("click", (e) => {
+      const maskBtn = e.target.closest(".mask-overlay");
+      if (maskBtn) {
+        const cardEl = maskBtn.closest(".secret-card");
+        if (cardEl) {
+          const id = cardEl.dataset.id;
+          state.revealed.add(id);
+          cardEl.classList.add("revealed");
+        }
+        return;
+      }
+      const reactBtn = e.target.closest(".react-btn");
+      if (reactBtn) {
+        const cardEl = reactBtn.closest(".secret-card");
+        if (cardEl) toggleReaction(cardEl.dataset.id, reactBtn.dataset.key);
+      }
+    });
+  }
+
+  if (feedMoreEl) {
+    feedMoreEl.addEventListener("click", () => {
+      state.feedLimit += FEED_PAGE;
+      renderFeed();
+    });
+  }
+
+  // B1 필터
+  $$(".filter-btn").forEach((b) => {
+    b.addEventListener("click", () => setFilter(b.dataset.filter));
+  });
+
+  bindSecretForm();
 }
 
 function init() {
-    updateCounter();
-    updateLanguageUI();
-    
-    renderSecrets(); // Render immediately using local secrets
-    setupFirebaseListener(); // Sync with real-time DB
+  gridEl = $("#briefing-grid");
+  tickerTrackEl = $("#ticker-track");
+  feedEl = $("#secrets-feed");
+  feedEmptyEl = $("#secrets-empty");
+  feedMoreEl = $("#feed-more");
+
+  bindEvents();
+  startBurnTimer();
+
+  const initialFloor = location.hash === "#b1" ? "b1" : "1f";
+  applyFloor(initialFloor, { animateSection: false });
+
+  updateSecretCounter();
+  renderFeed();
+
+  loadBriefing().finally(() => attachVotesListener());
+  attachSecretsListener();
 }
 
-function setupFirebaseListener() {
-    // Query recently added secrets
-    const q = query(secretsCollection, orderBy("createdAt", "desc"), limit(150));
-    
-    // Real-time listener
-    onSnapshot(q, (snapshot) => {
-        const fetchedSecrets = [];
-        snapshot.forEach((doc) => {
-            const data = doc.data();
-            
-            // Legacy likes migration
-            let reactMap = data.reactions || {};
-            if (data.likes !== undefined && !reactMap.heart) {
-                reactMap.heart = data.likes;
-            }
-            
-            fetchedSecrets.push({
-                id: doc.id,
-                text: data.text,
-                category: data.category,
-                recipient: data.recipient,
-                adult: data.adult || false,
-                author: data.author || (currentLang === 'ko' ? '내가' : (currentLang === 'ja' ? '私' : 'SB')),
-                tag: data.tag || '',
-                reactions: {
-                    heart: reactMap.heart || 0,
-                    todac: reactMap.todac || 0,
-                    hug: reactMap.hug || 0,
-                    sad: reactMap.sad || 0,
-                    angry: reactMap.angry || 0
-                },
-                isFirebase: true
-            });
-        });
-
-        // Initialize dummy properties safely once
-        dummySecrets.forEach((sec, idx) => {
-            if (!sec.id) {
-                sec.id = 'dummy_' + idx;
-                sec.reactions = {
-                    heart: Math.floor(Math.random() * 20),
-                    hug: Math.floor(Math.random() * 10),
-                    sad: Math.floor(Math.random() * 5)
-                };
-                sec.isFirebase = false;
-            }
-        });
-
-        // Combine DB secrets and dummy secrets to guarantee a good pool
-        allSecrets = [...fetchedSecrets, ...dummySecrets];
-        
-        updateDynamicSEO(fetchedSecrets);
-        
-        // Exact real-time counter! Base + number of actual secrets in DB
-        totalDisplayedCounter = basePostsRegistered + snapshot.size;
-        updateCounter();
-
-        // Initial render if empty
-        if (currentDisplayed.length === 0) {
-            renderSecrets();
-        }
-    });
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", init);
+} else {
+  init();
 }
-
-function updateDynamicSEO(secrets) {
-    const allTags = new Set();
-    const seoItems = [];
-    
-    secrets.forEach((s, idx) => {
-        if(s.tag) {
-            s.tag.split(' ').forEach(t => allTags.add(t));
-        }
-        if (idx < 50 && s.adult !== true) { // Limit to 50 for schema and skip adult
-            seoItems.push({
-                "@type": "SocialMediaPosting",
-                "text": s.text.substring(0, 150),
-                "author": {
-                    "@type": "Person",
-                    "name": s.author || "Anonymous"
-                },
-                "keywords": s.tag ? s.tag.split(' ').join(',') : ""
-            });
-        }
-    });
-
-    const metaKeywords = document.querySelector('meta[name="keywords"]');
-    if (metaKeywords && allTags.size > 0) {
-        let currentKeywords = "익명 게시판, 끄적이기, 낙서장, 토닥토닥, 자유게시판, random thoughts, scribble, venting, todac, 匿名掲示板, つぶやき, 落書き帳";
-        let tagsArr = Array.from(allTags).map(t => `#${t}`);
-        metaKeywords.setAttribute("content", currentKeywords + ", " + tagsArr.join(", "));
-    }
-
-    let scriptTag = document.getElementById('dynamic-json-ld');
-    if (!scriptTag) {
-        scriptTag = document.createElement('script');
-        scriptTag.id = 'dynamic-json-ld';
-        scriptTag.type = 'application/ld+json';
-        document.head.appendChild(scriptTag);
-    }
-    
-    const itemList = {
-        "@context": "https://schema.org",
-        "@type": "ItemList",
-        "itemListElement": seoItems.map((item, index) => ({
-            "@type": "ListItem",
-            "position": index + 1,
-            "item": item
-        }))
-    };
-    scriptTag.textContent = JSON.stringify(itemList);
-}
-
-function updateCounter() {
-    if (typeof totalDisplayedCounter === 'number') {
-        secretCounter.textContent = totalDisplayedCounter.toLocaleString();
-    } else {
-        secretCounter.textContent = totalDisplayedCounter;
-    }
-}
-
-function shuffle(array) {
-    let currentIndex = array.length, randomIndex;
-    while (currentIndex != 0) {
-        randomIndex = Math.floor(Math.random() * currentIndex);
-        currentIndex--;
-        [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
-    }
-    return array;
-}
-
-function renderSecrets(searchQuery = currentSearchQuery) {
-    currentSearchQuery = searchQuery;
-    secretsContainer.innerHTML = '';
-    
-    // Filter target secrets based on the Adult Only toggle
-    let targetSecrets = filterAdultView.checked ? 
-                        allSecrets.filter(s => s.adult === true) : 
-                        allSecrets.filter(s => s.adult !== true);
-
-    // Apply Author search filter
-    const isSearching = searchQuery.trim().length > 0;
-    if (isSearching) {
-        const queryLower = searchQuery.toLowerCase();
-        let matchAnonym = false;
-        if (queryLower === '내가' || queryLower === '누구가' || queryLower === 'sb' || queryLower === '익명' || queryLower === '누군가' || queryLower === '私') matchAnonym = true;
-
-        targetSecrets = targetSecrets.filter(s => {
-            const auth = (s.author || '').toLowerCase();
-            const tags = (s.tag || '').toLowerCase();
-            return auth.includes(queryLower) || tags.includes(queryLower) || (matchAnonym && (!auth || auth === 'sb' || auth === '익명' || auth === '누군가' || auth === '누구가' || auth === '내가' || auth === '私' || auth === 'anonymous')); // Keep anonymous for legacy posts
-        });
-        
-        secretsCarousel.classList.add('search-mode');
-        secretsContainer.classList.add('search-mode');
-        moreBtn.style.display = 'none';
-    } else {
-        secretsCarousel.classList.remove('search-mode');
-        secretsContainer.classList.remove('search-mode');
-        moreBtn.style.display = 'flex';
-    }
-
-    if (targetSecrets.length === 0) {
-        currentDisplayed = [];
-        secretsContainer.innerHTML = `
-            <div class="secret-card glass" style="justify-content: center; align-items: center; text-align: center; max-height: 200px; margin: auto;">
-                <i class="fas fa-ghost" style="font-size: 2.5rem; color: var(--text-dim); margin-bottom: 1rem; opacity: 0.5;"></i>
-                <p style="color: var(--text-dim); font-style: italic;">
-                    <span class="en-only">No adult secrets discovered yet...</span>
-                    <span class="ko-only">등록된 성인 비밀이 없습니다...</span>
-                </p>
-            </div>
-        `;
-        return;
-    }
-
-    // Display Logic
-    let toDisplay = [];
-    if (isSearching) {
-        toDisplay = targetSecrets; // Show all matching search
-    } else {
-        // Pick 3 random secrets that are completely new from target pool
-        let available = targetSecrets.filter(s => {
-            return !currentDisplayed.some(cd => cd.text === s.text);
-        });
-        
-        if (available.length < 3) {
-            available = [...targetSecrets];
-        }
-        
-        toDisplay = shuffle(available).slice(0, 3);
-    }
-    
-    currentDisplayed = isSearching ? [] : toDisplay;
-    
-    toDisplay.forEach(secret => {
-        const cardNode = document.createElement('div');
-        cardNode.className = 'secret-card glass';
-        
-        let repEn = secret.recipient || "";
-        let catEn = secret.category || "";
-        let repKo = repEn === "To someone" ? "누군가에게" : (repEn === "To you" ? "당신에게" : repEn);
-        let catKo = catEn === "Personal" ? "개인" : (catEn === "Society" ? "사회" : (catEn === "Company" ? "회사" : catEn));
-
-        let repJa = repEn === "To someone" ? "誰かへ" : (repEn === "To you" ? "あなたへ" : repEn);
-        let catJa = catEn === "Personal" ? "個人" : (catEn === "Society" ? "社会" : (catEn === "Company" ? "会社" : catEn));
-        
-        const safeAuthor = (secret.author || (currentLang === 'ko' ? '내가' : (currentLang === 'ja' ? '私' : 'SB'))).replace(/</g, "&lt;").replace(/>/g, "&gt;");
-        
-        let labelEn = `from ${safeAuthor} • ` + (repEn ? `${repEn} • ${catEn}` : catEn);
-        let labelKo = `from ${safeAuthor} • ` + (repKo ? `${repKo} • ${catKo}` : catKo);
-        let labelJa = `from ${safeAuthor} • ` + (repJa ? `${repJa} • ${catJa}` : catJa);
-        
-        if (secret.adult) {
-            labelEn += " (Hidden)";
-            labelKo += " (비노출)";
-            labelJa += " (非公開)";
-        }
-        
-        const labelSafe = `<span class="en-only">${labelEn}</span><span class="ko-only">${labelKo}</span><span class="ja-only">${labelJa}</span>`;
-        
-        let visualLength = 0;
-        for (let i = 0; i < secret.text.length; i++) {
-            visualLength += secret.text.charCodeAt(i) > 255 ? 2.2 : 1;
-        }
-
-        const linesCount = secret.text.split('\n').length;
-        const needsMore = linesCount > 2 || visualLength > 70;
-        
-        const safeText = secret.text.replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, '<br>');
-
-        // Reaction State Setup
-        const effectiveId = secret.id || ('temp_' + Math.random().toString(36).substr(2, 9));
-        const currentVote = localStorage.getItem('react_' + effectiveId) || (localStorage.getItem('liked_' + effectiveId) ? 'heart' : null);
-        
-        const reactConfig = [
-            { key: 'heart', icon: 'fa-heart', c: 'r-heart' },
-            { key: 'hug', icon: 'fa-hands', c: 'r-hug' },
-            { key: 'sad', icon: 'fa-sad-tear', c: 'r-sad' }
-        ];
-
-        let reactionsHTML = '<div class="reaction-bar">';
-        reactConfig.forEach(r => {
-            const count = (secret.reactions && secret.reactions[r.key]) ? secret.reactions[r.key] : 0;
-            const isActive = (currentVote === r.key);
-            const activeClass = isActive ? 'active' : '';
-            const displayCount = count > 0 ? count : '';
-            
-            reactionsHTML += `
-                <button class="react-btn ${activeClass} ${r.c}" data-id="${effectiveId}" data-key="${r.key}" data-isfirebase="${secret.isFirebase}">
-                    <i class="fas ${r.icon}"></i> 
-                    <span class="react-count">${displayCount}</span>
-                </button>
-            `;
-        });
-        reactionsHTML += '</div>';
-
-        cardNode.innerHTML = `
-            <div class="category-tag">${labelSafe}</div>
-            <div class="secret-text">${safeText}</div>
-            <div class="card-footer">
-                ${reactionsHTML}
-                ${needsMore ? '<button class="btn-more"><span class="en-only">more...</span><span class="ko-only">더보기...</span></button>' : '<div></div>'}
-            </div>
-        `;
-        
-        secretsContainer.appendChild(cardNode);
-    });
-
-    const expandBtns = document.querySelectorAll('.btn-more');
-    expandBtns.forEach(btn => {
-        btn.addEventListener('click', function() {
-            const textEl = this.closest('.secret-card').querySelector('.secret-text');
-            if (textEl.classList.contains('expanded')) {
-                textEl.classList.remove('expanded');
-                this.innerHTML = '<span class="en-only">more...</span><span class="ko-only">더보기...</span>';
-            } else {
-                textEl.classList.add('expanded');
-                this.innerHTML = '<span class="en-only">less</span><span class="ko-only">접기</span>';
-            }
-        });
-    });
-
-    const reactBtns = document.querySelectorAll('.react-btn');
-    reactBtns.forEach(btn => {
-        btn.addEventListener('click', async function() {
-            const id = this.getAttribute('data-id');
-            const key = this.getAttribute('data-key');
-            const isFb = this.getAttribute('data-isfirebase') === 'true';
-            
-            // One Reaction Per Post Logic
-            const legacyLiked = localStorage.getItem('liked_' + id);
-            const existingVote = localStorage.getItem('react_' + id);
-            
-            if (legacyLiked || existingVote) {
-                // To keep it simple, we don't allow swapping yet, just notify them.
-                if (existingVote !== key) {
-                    alert("하나의 글에는 하나의 감정만 남길 수 있습니다.\n(You can only leave one emotion per post.)");
-                }
-                return;
-            }
-            
-            // Optimistic Local Save
-            localStorage.setItem('react_' + id, key);
-            
-            // Visual Update
-            this.classList.add('active');
-            const countSpan = this.querySelector('.react-count');
-            const currentNum = parseInt(countSpan.textContent) || 0;
-            countSpan.textContent = currentNum + 1;
-            
-            // Firebase Update
-            if (isFb) {
-                try {
-                    await updateDoc(doc(db, "secrets", id), {
-                        [`reactions.${key}`]: increment(1)
-                    });
-                } catch(e) {
-                    console.error("Reaction sync failed:", e);
-                }
-            } else {
-                // Update Local Dummy Array
-                const target = dummySecrets.find(s => s.id === id);
-                if(target) {
-                    if(!target.reactions) target.reactions = {};
-                    target.reactions[key] = (target.reactions[key] || 0) + 1;
-                }
-            }
-        });
-    });
-}
-
-// Modal
-let adLoaded = false;
-moreBtn.addEventListener('click', () => {
-    if (availableUnlocks <= 0) return;
-    
-    // Consume a ticket
-    availableUnlocks--;
-    if (availableUnlocks === 0) {
-        moreBtn.classList.add('disabled');
-    }
-    
-    adModal.classList.remove('hidden');
-    if (!adLoaded) {
-        try {
-            (window.adsbygoogle = window.adsbygoogle || []).push({});
-            adLoaded = true;
-        } catch (e) {
-            console.error("AdSense Error: ", e);
-        }
-    }
-});
-
-closeModal.addEventListener('click', () => {
-    adModal.classList.add('hidden');
-    secretsContainer.style.opacity = '0';
-    setTimeout(() => {
-        renderSecrets();
-        secretsContainer.style.opacity = '1';
-        secretsContainer.style.transition = 'opacity 0.4s ease';
-    }, 400);
-});
-
-// Max 5 lines
-secretInput.addEventListener('input', function() {
-    const lines = this.value.split('\n');
-    if (lines.length > 5) {
-        this.value = lines.slice(0, 5).join('\n');
-    }
-});
-
-// Submit to Database
-submitBtn.addEventListener('click', async () => {
-    const text = secretInput.value.trim();
-    
-    // Admin interception
-    if (text === "170924 관리자") {
-        secretInput.value = '';
-        openAdminDashboard();
-        return;
-    }
-
-    // Hidden trigger to explicitly show the adult only toggle
-    if (text.toLowerCase() === "show adult only") {
-        secretInput.value = '';
-        document.querySelector('.filter-adult-control').style.display = 'flex';
-        return;
-    }
-    
-    if (!text) return;
-    
-    const adultKeywords = [
-        '섹스', '야동', '자위', '조건만남', '음란', '성관계', '오르가즘', '페티쉬', '모텔', 
-        '신음', '정액', '삽입', '보지', '고추', '자지', '성기', '클리토리스', '지스팟', '처녀막',
-        'sex', 'porn', 'nude', 'fuck'
-    ];
-    const isAdultContent = adultKeywords.some(keyword => text.toLowerCase().includes(keyword));
-    
-    if (isAdultContent && !adultOnlyCheckbox.checked) {
-        alert("운영 정책에 따라 특정 단어가 포함된 글은 '비노출(Hidden)'을 체크해야 등록할 수 있습니다.\n(Posts containing certain keywords must have 'Hidden' checked.)");
-        return;
-    }
-
-    // Violent Crime Filter
-    const violentKeywords = ['살인', '강간', '살해', '성폭행', '토막', '암살', '납치', '시체', 'rape', 'murder'];
-    const isViolentContent = violentKeywords.some(keyword => text.toLowerCase().includes(keyword));
-    
-    if (isViolentContent) {
-        alert("살인, 성범죄 등 극단적인 범죄와 관련된 이야기는 플랫폼 정책상 절대 등록할 수 없습니다.\n(Stories related to extreme crimes cannot be shared.)");
-        return;
-    }
-
-    // Spam Filter
-    const spamKeywords = ['바카라', '카지노', '토토', '사다리', '대출', '도박', '스포츠토토', 'http://', 'https://', 'www.'];
-    const isSpamContent = spamKeywords.some(keyword => text.toLowerCase().includes(keyword));
-    
-    if (isSpamContent) {
-        alert("스팸, 광고성 내용 또는 링크가 포함된 글은 등록할 수 없습니다.\n(Spam, ads, or links are not allowed.)");
-        return;
-    }
-
-    // Duplicate Check
-    const lastPosted = localStorage.getItem('lastPostedSecret');
-    if (lastPosted && lastPosted.toLowerCase() === text.toLowerCase()) {
-        alert("방금 작성하신 글과 동일한 내용을 반복해서 올릴 수 없습니다.\n(You cannot post the exact same scribble repeatedly.)");
-        return;
-    }
-    
-    const isGlobalDuplicate = allSecrets.some(secret => secret.text.toLowerCase() === text.toLowerCase());
-    if (isGlobalDuplicate) {
-        alert("이미 누군가가 작성했거나 방금 등록된 동일한 내용입니다.\n(This scribble has already been shared recently.)");
-        return;
-    }
-
-    const lines = text.split('\n');
-    if (lines.length > 5) {
-        alert("Please limit your scribble to 5 lines maximum.");
-        return;
-    }
-
-    submitBtn.disabled = true;
-    if (currentLang === 'ko') submitBtn.innerHTML = '<span class="ko-only">끄적이는 중...</span>';
-    else if (currentLang === 'ja') submitBtn.innerHTML = '<span class="ja-only">書き込み中...</span>';
-    else submitBtn.innerHTML = '<span class="en-only">Scribbling...</span>';
-
-    const tagsMatch = text.match(/#[^\s#<>\n]+/g);
-    const extractedTags = tagsMatch ? tagsMatch.map(t => t.replace('#', '')).join(' ') : '';
-
-    const newSecret = {
-        text: text,
-        recipient: recipientSelect.value,
-        category: categorySelect.value,
-        adult: adultOnlyCheckbox.checked,
-        author: authorInput.value.trim() || (currentLang === 'ko' ? '내가' : (currentLang === 'ja' ? '私' : 'SB')),
-        tag: extractedTags,
-        createdAt: serverTimestamp()
-    };
-    
-    try {
-        await addDoc(secretsCollection, newSecret);
-        
-        // Grant unlock for writing a secret
-        availableUnlocks++;
-        moreBtn.classList.remove('disabled');
-        
-        // Save to local storage to prevent immediate duplicate
-        localStorage.setItem('lastPostedSecret', text);
-        
-        // Reset input form
-        secretInput.value = '';
-        adultOnlyCheckbox.checked = false;
-        recipientSelect.value = 'To someone';
-        categorySelect.value = 'Personal';
-        
-        // Show new secrets view visually
-        secretsContainer.style.opacity = '0';
-        setTimeout(() => {
-            // Because onSnapshot is real-time, the data is already updated in allSecrets!
-            renderSecrets();
-            secretsContainer.style.opacity = '1';
-        }, 400);
-    } catch (error) {
-        console.error("Error adding document: ", error);
-        alert("Sorry, your scribble couldn't be saved... Try later.");
-    } finally {
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = '<span class="en-only">Leave Scribble</span><span class="ko-only">끄적이기</span><span class="ja-only">書き込む</span>';
-    }
-});
-
-// Toggle adult view filter
-filterAdultView.addEventListener('change', () => {
-    secretsContainer.style.opacity = '0';
-    setTimeout(() => {
-        renderSecrets();
-        secretsContainer.style.opacity = '1';
-    }, 400);
-});
-
-// Search by Author Logic
-authorSearch.addEventListener('input', (e) => {
-    renderSecrets(e.target.value);
-});
-searchBtn.addEventListener('click', () => {
-    if (!authorSearch.value.trim()) {
-        authorSearch.value = currentLang === 'ko' ? '내가' : 'SB';
-        renderSecrets(authorSearch.value);
-    }
-});
-
-// --- Admin Logic ---
-async function openAdminDashboard() {
-    adminDashboard.classList.remove('hidden');
-    adminLoading.classList.remove('hidden');
-    adminContent.classList.add('hidden');
-    
-    // Set up dummy states
-    let total = dummySecrets.length;
-    let counts = {
-        Personal: 0,
-        Society: 0,
-        Company: 0
-    };
-    
-    const dateCounts = {};
-    const DUMMY_DATE = '2026-04-18';
-    dateCounts[DUMMY_DATE] = total; 
-
-    // Categorize dummy secrets safely
-    dummySecrets.forEach(s => {
-        let cat = s.category;
-        if (!['Personal', 'Society', 'Company'].includes(cat)) {
-            cat = 'Personal';
-        }
-        counts[cat] = (counts[cat] || 0) + 1;
-    });
-
-    try {
-        moderationList.innerHTML = '';
-        const snap = await getDocs(secretsCollection);
-        
-        let fetchedDocs = []; // Array to sort documents newly
-
-        snap.forEach(documentSnap => {
-            const data = documentSnap.data();
-            total++;
-            
-            // Category aggregation
-            let cat = data.category;
-            if (!['Personal', 'Society', 'Company'].includes(cat)) {
-                cat = 'Personal'; // fallback for legacy items
-            }
-            counts[cat] = (counts[cat] || 0) + 1;
-            
-            // Date aggregation
-            let dateStrMeta = DUMMY_DATE;
-            let dateObjForSort = new Date('2026-04-18T00:00:00Z');
-            
-            if (data.createdAt) {
-                const dateObj = data.createdAt.toDate();
-                dateObjForSort = dateObj;
-                const yyyy = dateObj.getFullYear();
-                const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
-                const dd = String(dateObj.getDate()).padStart(2, '0');
-                dateStrMeta = `${yyyy}-${mm}-${dd}`;
-                dateCounts[dateStrMeta] = (dateCounts[dateStrMeta] || 0) + 1;
-            } else {
-                dateCounts[DUMMY_DATE] = (dateCounts[DUMMY_DATE] || 0) + 1;
-            }
-            
-            // Push for sorting and rendering
-            fetchedDocs.push({
-                id: documentSnap.id,
-                data: data,
-                dateObj: dateObjForSort,
-                dateStr: dateStrMeta
-            });
-        });
-        
-        // Sort newest first
-        fetchedDocs.sort((a, b) => b.dateObj - a.dateObj);
-        
-        fetchedDocs.forEach(item => {
-            const modItem = document.createElement('div');
-            modItem.className = 'mod-item';
-            if (item.data.adult) modItem.setAttribute('data-adult', 'true');
-            
-            const isAdultFlag = item.data.adult ? `<span style="color:#ff6b6b; font-weight:bold;">[19+] </span>` : '';
-            const safeText = (item.data.text || '').replace(/</g, "&lt;").replace(/>/g, "&gt;");
-            
-            modItem.innerHTML = `
-                <div class="mod-meta">
-                    <span>${item.data.category || 'Personal'}</span>
-                    <span>${item.dateStr}</span>
-                </div>
-                <div class="mod-text">${isAdultFlag}${safeText}</div>
-                <div class="mod-action">
-                    <button class="btn-delete" data-id="${item.id}">Delete</button>
-                </div>
-            `;
-            moderationList.appendChild(modItem);
-        });
-        
-        // Bind Delete Events
-        document.querySelectorAll('.btn-delete').forEach(btn => {
-            btn.addEventListener('click', async (e) => {
-                const idToDelete = e.target.getAttribute('data-id');
-                if (confirm("경고: 악성, 명예훼손, 도배 등의 사유로 이 글을 영구 삭제하시겠습니까?\n(Are you sure you want to delete this?)")) {
-                    try {
-                        await deleteDoc(doc(db, "secrets", idToDelete));
-                        // Remove from DOM immediately
-                        e.target.closest('.mod-item').remove();
-                        // Update basic counter roughly
-                        adminTotalPosts.textContent = (parseInt(adminTotalPosts.textContent.replace(/,/g, '')) - 1).toLocaleString();
-                    } catch (err) {
-                        alert("Deletion failed: " + err.message);
-                    }
-                }
-            });
-        });
-        
-        // Render UI values
-        adminTotalPosts.textContent = total.toLocaleString();
-        statPersonal.textContent = counts.Personal.toLocaleString();
-        statSociety.textContent = counts.Society.toLocaleString();
-        statCompany.textContent = counts.Company.toLocaleString();
-        
-        // Render Chart
-        adminDailyChart.innerHTML = '';
-        const dates = Object.keys(dateCounts).sort();
-        
-        let maxCount = 0;
-        dates.forEach(d => { if(dateCounts[d] > maxCount) maxCount = dateCounts[d]; });
-        if (maxCount === 0) maxCount = 1;
-        
-        dates.forEach(d => {
-            const val = dateCounts[d];
-            const heightPerc = Math.max((val / maxCount) * 100, 5); // Minimum 5% visible height
-            
-            const group = document.createElement('div');
-            group.className = 'chart-bar-group';
-            
-            const labelStr = d.substring(5); // Format: MM-DD
-            
-            group.innerHTML = `
-                <div class="chart-bar" style="height: ${heightPerc}%">
-                    <span class="bar-value">${val}</span>
-                </div>
-                <div class="chart-label">${labelStr}</div>
-            `;
-            adminDailyChart.appendChild(group);
-        });
-        
-        adminLoading.classList.add('hidden');
-        adminContent.classList.remove('hidden');
-        
-    } catch (e) {
-        console.error("Admin fetch error", e);
-        adminLoading.innerHTML = `<span style="color:red">Failed to load data: ${e.message}</span>`;
-    }
-}
-
-exitAdminBtn.addEventListener('click', () => {
-    adminDashboard.classList.add('hidden');
-});
-
-init();
