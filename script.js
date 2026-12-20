@@ -843,7 +843,7 @@ function renderFeed() {
   if (feedMoreEl) feedMoreEl.hidden = notes.length <= state.feedLimit;
 }
 
-function promoBarHTML(n) {
+function promoteBarHTML(n) {
   const id = escHTML(n.id);
   const votes = Math.max(0, Number(n.promoteVotes) || 0);
   const promoted = votes >= PROMOTE_THRESHOLD;
